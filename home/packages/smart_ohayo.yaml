@@ -1,6 +1,6 @@
 # 起床時刻を HA に持ち、Sleep as Android にアラームを書いて、朝の段階を進める（smart_oyasumi の朝側）。
 # 鳴動・スヌーズ・解除は Sleep as Android の event entity（webhook 経由）から受ける。
-# 完了は離床: 鳴動の 10 分後にカメラで寝袋が片付いていれば完了、いなければ電話とキッチンで呼び、玄関の人感で完了。
+# 完了は離床: 起床時刻の 10 分後にカメラで寝袋が片付いていれば完了、いなければ電話とキッチンで呼び、玄関の人感で完了。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -39,6 +39,16 @@ input_select:
 # HA コンテナから vaio ホストの bed_check.sh を呼ぶ。鍵は authorized_keys の command= で bed_check.sh に固定（README）
 shell_command:
   bed_check: ssh -i /config/.ssh/ha_bed_check -o UserKnownHostsFile=/config/.ssh/known_hosts -o BatchMode=yes tsu-nera@127.0.0.1 run
+
+template:
+  - sensor:
+      # time trigger は sensor.oyasumi_at と同じく timestamp の sensor で書く（時刻だけの input_datetime への offset は未確認）。
+      # today_at は日付が変わると読み直されるので、毎朝その日の起床時刻 + 10 分になる
+      - name: 起床の判定時刻
+        unique_id: ohayo_check_at
+        default_entity_id: sensor.ohayo_check_at
+        device_class: timestamp
+        state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=10) }}"
 
 script:
   # 起きたかの判定の道具。どの automation からも response_variable で結果を受け取れる
@@ -159,11 +169,10 @@ automation:
   - id: ohayo_events
     alias: Ohayo Events
     description: >-
-      Sleep as Android のアラームの鳴動・スヌーズ・解除で段階を進める。鳴動から 15 分たっても止まらず、在宅なら
-      照明を 100%・6500K にする（再び鳴るたびに 15 分を数え直す）。呼び出し・完了の後は段階を変えない（ohayo_bed_check が持つ）。
-    # restart が「再び鳴るたびに 15 分を数え直す」の実装。鳴動後の別のイベント（スヌーズ・解除）が
-    # 実行を作り直して待ちの delay を捨てるので、wait_for_trigger は要らない。HA の再起動では待ちが消える（許容）
-    mode: restart
+      Sleep as Android のアラームの鳴動・スヌーズ・解除を段階に写す（表示と履歴用）。
+      起きたかの判定と呼び出しは ohayo_bed_check が時刻で始めるので、ここは webhook が届かなくても困らない。
+      呼び出し・完了の後は段階を変えない。
+    mode: queued
     triggers:
       - trigger: state
         entity_id: event.sleep_as_android_alarm_clock
@@ -185,157 +194,160 @@ automation:
             state:
               - 呼び出し
               - 完了
+      - condition: template
+        value_template: "{{ trigger.to_state.attributes.event_type in stages }}"
     variables:
-      et: "{{ trigger.to_state.attributes.event_type }}"
+      stages:
+        alert_start: 鳴動
+        snooze_clicked: スヌーズ
+        # 布団の中でも止められるので完了にはしない
+        alert_dismiss: 解除
     actions:
-      - choose:
-          - conditions:
-              - condition: template
-                value_template: "{{ et == 'alert_start' }}"
-            sequence:
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.ohayo_stage
-                data:
-                  option: 鳴動
-              - delay: "00:15:00"
-              # 15 分の間に完了（離床）していたら何もしない。呼び出し中は照明だけ上げ、段階は呼び出しのまま
-              - condition: not
-                conditions:
-                  - condition: state
-                    entity_id: input_select.ohayo_stage
-                    state: 完了
-              - condition: state
-                entity_id: person.tsunemichi_harada
-                state: home
-              - if:
-                  - condition: not
-                    conditions:
-                      - condition: state
-                        entity_id: input_select.ohayo_stage
-                        state: 呼び出し
-                then:
-                  - action: input_select.select_option
-                    target:
-                      entity_id: input_select.ohayo_stage
-                    data:
-                      option: 強める
-              # SwitchBot Cloud の一時的なエラーで止めない
-              - action: light.turn_on
-                continue_on_error: true
-                target:
-                  entity_id: light.ceiling
-                data:
-                  brightness_pct: 100
-                  color_temp_kelvin: 6500
-          - conditions:
-              - condition: template
-                value_template: "{{ et == 'snooze_clicked' }}"
-            sequence:
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.ohayo_stage
-                data:
-                  option: スヌーズ
-          - conditions:
-              - condition: template
-                value_template: "{{ et == 'alert_dismiss' }}"
-            sequence:
-              # 布団の中でも止められるので完了にはしない
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.ohayo_stage
-                data:
-                  option: 解除
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ohayo_stage
+        data:
+          option: "{{ stages[trigger.to_state.attributes.event_type] }}"
 
   - id: ohayo_bed_check
     alias: Ohayo Bed Check
     description: >-
-      その朝最初の鳴動から 10 分後、在宅なら script.check_awake で丸めた寝袋が片付いているか見る。
-      片付いていれば完了。そうでなければ（判定の失敗も）スマホに1回電話し、キッチンで 30 秒おきに呼び、玄関の人感で完了にする（30 分で諦める）。
+      起床時刻の 10 分後、在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば完了。
+      そうでなければ（判定の失敗も）照明を上げ、スマホに電話し、キッチンで 30 秒おきに呼んで玄関の人感で完了にする。
+      30 分で玄関に来なければ判定からやり直す。玄関で完了しても 15 分後にもう一度寝袋を見て、戻っていれば呼び直す。
+      呼び出しは最大 3 巡。最初に完了した時だけ「今日も一日がんばりましょう」と読み上げる。
     mode: single
     max_exceeded: silent
     triggers:
-      - trigger: state
-        entity_id: event.sleep_as_android_alarm_clock
-        not_from:
-          - unavailable
-          - unknown
-        not_to:
-          - unavailable
-          - unknown
+      # アラームの webhook は届かない朝がある（11-30）ので、鳴動でなく起床時刻から数える
+      - trigger: time
+        at: sensor.ohayo_check_at
     conditions:
       - condition: state
         entity_id: input_boolean.smart_ohayo
         state: "on"
-      - condition: template
-        value_template: "{{ trigger.to_state.attributes.event_type == 'alert_start' }}"
-      # その朝最初の鳴動だけ（スヌーズ後の鳴動では数え直さない）。動くと last_triggered が更新される
+      # 朝に起床時刻を後ろへ変えると同じ朝にもう一度発火するので、12 時間に1回だけ
       - condition: template
         value_template: >-
           {% set last = state_attr(this.entity_id, 'last_triggered') %}
           {{ last is none or now() - last > timedelta(hours=12) }}
     actions:
-      - delay: "00:10:00"
-      - condition: state
-        entity_id: person.tsunemichi_harada
-        state: home
-      - action: script.check_awake
-        response_variable: bed
-      - if:
-          - condition: template
-            value_template: "{{ bed.result == '片付けた' }}"
-        then:
-          - action: input_select.select_option
-            target:
-              entity_id: input_select.ohayo_stage
-            data:
-              option: 完了
-          - stop: 片付けた
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.ohayo_stage
-        data:
-          option: 呼び出し
-      # 電話は呼び出し（最長45秒）と読み上げが終わるまで返らないので、待たずに投げてキッチンの呼び出しと並べる。
-      # 結果は script.phone_call の trace。script が無い（phone サービスを入れる前）時も turn_on は警告だけで止まらない
-      - action: script.turn_on
-        target:
-          entity_id: script.phone_call
-        data:
-          variables:
-            text: "{{ states('input_text.call_name') }}さん、おはようございます。"
       - variables:
-          deadline: "{{ (now() + timedelta(minutes=30)).isoformat() }}"
-      # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
+          calls: 0
+          greeted: false
+      # 各巡は stop で抜けるか calls を 1 増やすので、無限には回らない
       - repeat:
+          while:
+            - condition: template
+              value_template: "{{ true }}"
           sequence:
-            - action: tts.speak
-              continue_on_error: true
-              target:
-                entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-              data:
-                media_player_entity_id: media_player.kitchen_speaker
-                message: 起きてますか？玄関にきてください。
-                language: ja
-            - wait_for_trigger:
-                - trigger: state
-                  entity_id: binary_sensor.atoms3_entrance_motion
-                  from: "off"
-                  to: "on"
-              timeout: "00:00:30"
+            - if:
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: person.tsunemichi_harada
+                      state: home
+              then:
+                - stop: 不在
+            - action: script.check_awake
+              response_variable: bed
             - if:
                 - condition: template
-                  value_template: "{{ wait.trigger is not none }}"
+                  value_template: "{{ bed.result == '片付けた' }}"
               then:
-                - action: input_select.select_option
-                  target:
-                    entity_id: input_select.ohayo_stage
-                  data:
-                    option: 完了
-          until:
-            - condition: template
-              value_template: "{{ is_state('input_select.ohayo_stage', '完了') or now() >= as_datetime(deadline) }}"
+                - if:
+                    - condition: template
+                      value_template: "{{ not greeted }}"
+                  then:
+                    - action: input_select.select_option
+                      target:
+                        entity_id: input_select.ohayo_stage
+                      data:
+                        option: 完了
+                    - action: script.oyasumi_announce
+                      data:
+                        message: 今日も一日がんばりましょう
+                - stop: 片付けた
+            - if:
+                - condition: template
+                  value_template: "{{ calls >= 3 }}"
+              then:
+                - stop: 呼び出しの上限
+            - variables:
+                calls: "{{ calls + 1 }}"
+            - action: input_select.select_option
+              target:
+                entity_id: input_select.ohayo_stage
+              data:
+                option: 呼び出し
+            # SwitchBot Cloud の一時的なエラーで止めない
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: light.ceiling
+              data:
+                brightness_pct: 100
+                color_temp_kelvin: 6500
+            # 電話は呼び出し（最長45秒）と読み上げが終わるまで返らないので、待たずに投げてキッチンの呼び出しと並べる。
+            # 結果は script.phone_call の trace。script が無い（phone サービスを入れる前）時も turn_on は警告だけで止まらない
+            - action: script.turn_on
+              target:
+                entity_id: script.phone_call
+              data:
+                variables:
+                  text: "{{ states('input_text.call_name') }}さん、おはようございます。"
+            - variables:
+                deadline: "{{ (now() + timedelta(minutes=30)).isoformat() }}"
+            # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
+            - repeat:
+                sequence:
+                  - action: tts.speak
+                    continue_on_error: true
+                    target:
+                      entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+                    data:
+                      media_player_entity_id: media_player.kitchen_speaker
+                      message: 起きてますか？玄関にきてください。
+                      language: ja
+                  - wait_for_trigger:
+                      - trigger: state
+                        entity_id: binary_sensor.atoms3_entrance_motion
+                        from: "off"
+                        to: "on"
+                    timeout: "00:00:30"
+                  - if:
+                      - condition: template
+                        value_template: "{{ wait.trigger is not none }}"
+                    then:
+                      - action: input_select.select_option
+                        target:
+                          entity_id: input_select.ohayo_stage
+                        data:
+                          option: 完了
+                until:
+                  - condition: template
+                    value_template: "{{ is_state('input_select.ohayo_stage', '完了') or now() >= as_datetime(deadline) }}"
+            # 玄関に来た。寝袋に戻る抜け道をふさぐため、15 分後に次の巡の判定で見直す
+            - if:
+                - condition: state
+                  entity_id: input_select.ohayo_stage
+                  state: 完了
+              then:
+                - if:
+                    - condition: template
+                      value_template: "{{ not greeted }}"
+                  then:
+                    - action: tts.speak
+                      continue_on_error: true
+                      target:
+                        entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+                      data:
+                        media_player_entity_id: media_player.kitchen_speaker
+                        message: 今日も一日がんばりましょう
+                        language: ja
+                    - variables:
+                        greeted: true
+                - delay: "00:15:00"
 
   - id: ohayo_reset
     alias: Ohayo Reset
