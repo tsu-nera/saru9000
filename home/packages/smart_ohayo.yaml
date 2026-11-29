@@ -213,7 +213,8 @@ automation:
     alias: Ohayo Bed Check
     description: >-
       起床時刻の 10 分後、在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば完了。
-      そうでなければ（判定の失敗も）照明を上げ、スマホに電話し、キッチンで 30 秒おきに呼んで玄関の人感で完了にする。
+      そうでなければ（判定の失敗も）照明を上げてスマホに電話し、終わったらもう一度寝袋を見る。まだなら
+      キッチンで 30 秒おきに呼んで玄関の人感で完了にする。
       30 分で玄関に来なければ判定からやり直す。玄関で完了しても 15 分後にもう一度寝袋を見て、戻っていれば呼び直す。
       呼び出しは最大 3 巡。最初に完了した時だけ「今日も一日がんばりましょう」と読み上げる。
     mode: single
@@ -288,14 +289,32 @@ automation:
               data:
                 brightness_pct: 100
                 color_temp_kelvin: 6500
-            # 電話は呼び出し（最長45秒）と読み上げが終わるまで返らないので、待たずに投げてキッチンの呼び出しと並べる。
-            # 結果は script.phone_call の trace。script が無い（phone サービスを入れる前）時も turn_on は警告だけで止まらない
-            - action: script.turn_on
-              target:
-                entity_id: script.phone_call
+            # 電話と玄関の呼び出しは重ねない。電話は呼び出し（最長45秒）と読み上げが終わるまで返らないので、終わるのを待つ。
+            # 結果は script.phone_call の trace。電話の失敗で玄関の呼び出しを止めない
+            - action: script.phone_call
+              continue_on_error: true
               data:
-                variables:
-                  text: "{{ states('input_text.call_name') }}さん、おはようございます。"
+                text: "{{ states('input_text.call_name') }}さん、おはようございます。"
+            # 電話で起きて片付けたなら、キッチンで呼ばずに完了
+            - action: script.check_awake
+              response_variable: bed
+            - if:
+                - condition: template
+                  value_template: "{{ bed.result == '片付けた' }}"
+              then:
+                - if:
+                    - condition: template
+                      value_template: "{{ not greeted }}"
+                  then:
+                    - action: input_select.select_option
+                      target:
+                        entity_id: input_select.ohayo_stage
+                      data:
+                        option: 完了
+                    - action: script.oyasumi_announce
+                      data:
+                        message: 今日も一日がんばりましょう
+                - stop: 片付けた
             - variables:
                 deadline: "{{ (now() + timedelta(minutes=30)).isoformat() }}"
             # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
