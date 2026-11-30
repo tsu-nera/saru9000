@@ -40,6 +40,15 @@ input_number:
     mode: box
     unit_of_measurement: min
 
+# 呼びかけの文。本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は空なので一度 input_text.set_value で入れる
+input_text:
+  ohayo_voice_normal:
+    name: 呼びかけ（普通）
+    max: 100
+  ohayo_voice_strong:
+    name: 呼びかけ（強い）
+    max: 100
+
 input_select:
   # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
   ohayo_bed:
@@ -195,7 +204,7 @@ automation:
     alias: Ohayo Alarm
     description: >-
       起床時刻からキッチンでアラーム音を鳴らし、玄関のボタンで止める。介入の間隔（input_number.ohayo_interval）たっても
-      押されなければスマホに1回電話し、間隔の 2 倍で「玄関にきてください」、3 倍で強く呼んで天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。
+      押されなければスマホに1回電話し、間隔の 2 倍で普通の呼びかけ（ohayo_voice_normal）、3 倍で強い呼びかけ（ohayo_voice_strong）をして天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。
       打ち切り（ohayo_limit）で止める。
       ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
       途中でスマートおはようを off にすると ohayo_stop が止める。段階を変えたらダッシュボード（dashboards/home.yaml）の介入プランも直す。
@@ -291,7 +300,7 @@ automation:
                           entity_id: tts.googlefan_yi_en_com_google_translate_en_com
                         data:
                           media_player_entity_id: media_player.kitchen_speaker
-                          message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
+                          message: "{{ states('input_text.ohayo_voice_strong' if strong else 'input_text.ohayo_voice_normal') }}"
                           language: ja
                     # アラーム音は 30 秒の電子音で、vaio の git 外 home/config/www/ に置く（作り方は README）
                     else:

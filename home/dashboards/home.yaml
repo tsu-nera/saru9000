@@ -388,6 +388,16 @@ views:
       grid_options:
         columns: 6
       name: 強い呼び出しの音量
+    - type: tile
+      entity: input_text.ohayo_voice_normal
+      grid_options:
+        columns: full
+      name: 呼びかけ（普通）
+    - type: tile
+      entity: input_text.ohayo_voice_strong
+      grid_options:
+        columns: full
+      name: 呼びかけ（強い）
     # 介入プラン。時刻の決め方は smart_ohayo.yaml の wake_light・ohayo_alarm と揃える
     - type: markdown
       grid_options:
@@ -403,7 +413,7 @@ views:
         |---|---|
         | {{ (w - timedelta(minutes=30)).strftime('%H:%M') }} | 光目覚まし |
         | {{ w.strftime('%H:%M') }} | アラーム音（玄関のボタンで止める） |
-        {%- for k, label in [(1, '電話'), (2, '「玄関にきてください」'), (3, '「起きろ！」・点滅')] if i * k < l %}
+        {%- for k, label in [(1, '電話'), (2, '呼びかけ（普通）'), (3, '呼びかけ（強い）・点滅')] if i * k < l %}
         | {{ (w + timedelta(minutes=i * k)).strftime('%H:%M') }} | {{ label }} |
         {%- endfor %}
         | {{ (w + timedelta(minutes=l)).strftime('%H:%M') }} | 打ち切り |
