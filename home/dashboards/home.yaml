@@ -380,11 +380,6 @@ views:
         columns: 6
       name: 次のアラーム
     - type: tile
-      entity: automation.wake_light
-      grid_options:
-        columns: 6
-      name: 光目覚まし
-    - type: tile
       entity: input_select.ohayo_bed
       grid_options:
         columns: 6
