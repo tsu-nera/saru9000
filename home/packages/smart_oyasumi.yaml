@@ -18,6 +18,17 @@ input_datetime:
     has_date: true
     has_time: true
 
+# 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定 10 を一度 input_number.set_value で入れる
+input_number:
+  # 夜と朝の読み上げ（oyasumi_announce・スマートおはようの普通の呼び出し）を鳴らす直前に毎回入れる。後で戻さない
+  quiet_volume:
+    name: 夜と朝の読み上げの音量
+    min: 0
+    max: 100
+    step: 5
+    mode: box
+    unit_of_measurement: "%"
+
 input_select:
   oyasumi_stage:
     name: おやすみの段階
@@ -74,6 +85,12 @@ script:
       - condition: state
         entity_id: person.tsunemichi_harada
         state: home
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: media_player.main_speaker
+        data:
+          volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
       # Cast の失敗（tts_proxy に届かない等）で呼び出し元の段階を止めない
       - action: tts.speak
         continue_on_error: true

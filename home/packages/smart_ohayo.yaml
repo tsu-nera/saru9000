@@ -14,7 +14,7 @@ input_datetime:
     has_date: false
     has_time: true
 
-# 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定（間隔 15・打ち切り 75）を一度 input_number.set_value で入れる
+# 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定（間隔 15・打ち切り 75・強い呼び出しの音量 30）を一度 input_number.set_value で入れる
 input_number:
   ohayo_interval:
     name: 介入の間隔
@@ -23,6 +23,14 @@ input_number:
     step: 5
     mode: box
     unit_of_measurement: min
+  # 3回目の区切りからの強い呼び出しの音量。普通の呼び出しは input_number.quiet_volume（smart_oyasumi.yaml）
+  ohayo_strong_volume:
+    name: 強い呼び出しの音量
+    min: 0
+    max: 100
+    step: 5
+    mode: box
+    unit_of_measurement: "%"
   # 起床時刻から何分後に呼び出しを終えるか。介入はこれより前の区切りだけ
   ohayo_limit:
     name: 呼び出しの打ち切り
@@ -266,7 +274,7 @@ automation:
       起床時刻から介入の間隔（input_number.ohayo_interval）ごと、打ち切り（ohayo_limit）より前の区切りで、
       在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば「今日も一日がんばりましょう」で終わる。
       片付いていなければ（判定の失敗も）照明を最大にして、最初の区切りはスマホに電話、2回目からはキッチンで
-      30 秒おきに玄関へ呼ぶ（玄関のボタンを押すか、次の区切り・打ち切りの早い方まで）。3回目からは音量 5 で強く呼ぶ。
+      30 秒おきに玄関へ呼ぶ（玄関のボタンを押すか、次の区切り・打ち切りの早い方まで）。3回目からは強く呼ぶ（音量は ohayo_strong_volume、普通は quiet_volume）。
       玄関に来ても寝袋に戻っていないかは次の区切りで見直す。
     mode: single
     max_exceeded: silent
@@ -344,16 +352,12 @@ automation:
                 - repeat:
                     sequence:
                       # 呼び出しの後も音量は戻さない
-                      - if:
-                          - condition: template
-                            value_template: "{{ strong }}"
-                        then:
-                          - action: media_player.volume_set
-                            continue_on_error: true
-                            target:
-                              entity_id: media_player.kitchen_speaker
-                            data:
-                              volume_level: 0.5
+                      - action: media_player.volume_set
+                        continue_on_error: true
+                        target:
+                          entity_id: media_player.kitchen_speaker
+                        data:
+                          volume_level: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) / 100 }}"
                       - action: tts.speak
                         continue_on_error: true
                         target:
@@ -378,6 +382,12 @@ automation:
                     - condition: template
                       value_template: "{{ arrived and not greeted }}"
                   then:
+                    - action: media_player.volume_set
+                      continue_on_error: true
+                      target:
+                        entity_id: media_player.kitchen_speaker
+                      data:
+                        volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
                     - action: tts.speak
                       continue_on_error: true
                       target:

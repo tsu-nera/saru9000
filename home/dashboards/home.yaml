@@ -323,6 +323,11 @@ views:
         columns: 6
       name: 今夜の就寝
     - type: tile
+      entity: input_number.quiet_volume
+      grid_options:
+        columns: 6
+      name: 夜と朝の音量
+    - type: tile
       entity: switch.app_block
       grid_options:
         columns: 6
@@ -361,6 +366,11 @@ views:
       grid_options:
         columns: 6
       name: 呼び出しの打ち切り
+    - type: tile
+      entity: input_number.ohayo_strong_volume
+      grid_options:
+        columns: 6
+      name: 強い呼び出しの音量
     - type: tile
       entity: sensor.sleep_as_android_next_alarm
       grid_options:
