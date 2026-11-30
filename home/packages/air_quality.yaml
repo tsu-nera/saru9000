@@ -1,6 +1,7 @@
 # 大気質（Google Air Quality API、自宅の座標の推計値）。pollen.yaml と同じ作り。
 # URL（API キーを含む）は vaio の git 外 secrets.yaml の google_air_quality_url。座標は zone.home から入れる。
 # 該当コードが返らなかった sensor だけ前の値を保つ。Universal AQI は 100 が最良。濃度は pollutants から code で選ぶ。
+# WAQI（sensor.waqi_*）は指数でこちらは濃度なので、同じ PM2.5 でも直接比べられない。google_aqi_jp は数値でなくレベル文字列。
 
 rest_command:
   google_air_quality:

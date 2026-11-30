@@ -1,3 +1,4 @@
+# 手動や Google Home で明るさ・色を変えた電球は、次に消すまで manual_control 属性に入り追従しない
 adaptive_lighting:
   # name は switch の unique_id の元。変えると別の entity として作り直され on/off が引き継がれないので denkyu のまま。
   # entity ID は registry で switch.adaptive_lighting_ceiling* に付け替えてある。

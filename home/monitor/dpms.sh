@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # vaio の居室モニター（niri の出力）を点ける・消す。vaio ホストでユーザー tsu-nera として動く。
 #
-# HA の command_line switch が ssh で呼ぶ。HA 専用鍵は authorized_keys の command= でこのスクリプトに
+# HA の command_line switch（vaio の git 外 home/config/configuration.yaml、root 所有。編集後 command_line.reload）が ssh で呼ぶ。HA 専用鍵は authorized_keys の command= でこのスクリプトに
 # 固定してあり、要求された操作は SSH_ORIGINAL_COMMAND に入る（手で動かす時は第1引数）。on / off 以外は拒否する。
-# 状態はここでは返さない。HA が /sys/class/drm/card1-HDMI-A-1/dpms を直接読む。
+# 状態はここでは返さない。HA が /sys/class/drm/card1-HDMI-A-1/dpms を直接読む（niri の DPMS off は入力で勝手に戻るが、state は追従する）。
 # niri が動いていなければ、表示中のコンソールを setterm の blank で消す・点ける（sudo -n が要る）。
 #
 #     home/monitor/dpms.sh on|off

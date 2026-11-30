@@ -102,6 +102,7 @@ block() {
   // 止めている間に送り直されても（HA の再送・「完了」）戻す時刻は延ばさない
   long until = loadUntil();
   if (until <= now() || !anySuspended()) until = now() + (long) (HOURS * 3600);
+  // --dialogMessage は help に載らないが効く。使用中のアプリを止めるとホームへ戻るだけでダイアログは出ない
   String out = shell(withPkgs(new String[]{"cmd", "package", "suspend", "--dialogMessage", MESSAGE}));
   if (out == null || !out.contains("new suspended state: true")) { log("app_block: suspend failed: " + out); return "failed"; }
   saveUntil(until);

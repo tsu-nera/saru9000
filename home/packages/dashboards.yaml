@@ -1,5 +1,7 @@
 # ダッシュボード「家」の正本は home/dashboards/home.yaml（compose で /config/dashboards にマウント）。
-# 花粉の地図タイルの URL（API キー入り）は vaio の git 外 secrets.yaml の pollen_tile_url。
+# 花粉の地図タイルの URL（API キー入り）は vaio の git 外 secrets.yaml の pollen_tile_url。タイルは Google Pollen API の
+# TREE_UPI（スギ・ヒノキを含む）。植物単位のタイルは 400 で使えない。
+# 浸水深のタイル（国土地理院「重ねるハザードマップ」）は出典表示を残す。想定区域の外は 404 で透明になる。
 
 lovelace:
   dashboards:

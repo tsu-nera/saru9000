@@ -4,11 +4,14 @@ services:
     image: ghcr.io/home-assistant/home-assistant:stable
     volumes:
       - ./config:/config
-      # git 管理の YAML（packages）。git がファイルを差し替えても追従するようディレクトリごと渡す
+      # git 管理の YAML（packages）。git がファイルを差し替えても追従するようディレクトリごと渡す。
+      # マウント先のホスト側 home/config/packages（root 所有の空ディレクトリ）を消すと packages が丸ごと見えなくなり、
+      # 再起動で Adaptive Lighting の switch が削除される。消したら sudo mkdir -p して up -d --force-recreate homeassistant
       - ./packages:/config/packages:ro
       # git 管理のダッシュボード（YAML モード）。packages の中だと package として読まれるので別にする
       - ./dashboards:/config/dashboards:ro
-      # HA のバックアップに Matter の登録情報（matter-server / matter-hub）を入れるためだけのマウント。HA は使わない
+      # HA のバックアップに Matter の登録情報（matter-server / matter-hub）を入れるためだけのマウント。HA は使わない。
+      # HA からは書けないので、バックアップから戻す時はこのマウントを外してから（README）
       - ./matter-server:/config/matter-server-data:ro
       - ./matter-hub:/config/matter-hub-data:ro
       - /etc/localtime:/etc/localtime:ro

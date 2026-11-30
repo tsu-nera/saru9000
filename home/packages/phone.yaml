@@ -1,4 +1,6 @@
 # vaio の phone サービス（home/phone）に電話をかけさせ、本人のスマホ（Linphone）で文章を読み上げる。
+# マナーモード（着信音ミュート）だと鳴らない。同じ sip.linphone.org アカウントでログインした全端末（xiaomi・BV5200）が鳴り、
+# どれかが出れば他は止まる。
 rest_command:
   phone_call:
     url: "http://127.0.0.1:8590/call"

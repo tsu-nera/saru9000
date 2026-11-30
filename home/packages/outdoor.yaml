@@ -97,6 +97,7 @@ template:
           ok: "{{ r is defined and r.status == 200 and r.content is list and r.content | count > 0 }}"
           eq: "{{ r.content[0].earthquake if ok else none }}"
     sensor:
+      # 震源の latitude / longitude は attribute に入れない。左メニューの「マップ」に載り、遠い震源まで入れようと縮小される
       - name: 最新の地震
         unique_id: latest_earthquake
         default_entity_id: sensor.latest_earthquake

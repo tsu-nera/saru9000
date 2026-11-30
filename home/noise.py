@@ -1,7 +1,8 @@
 """vaio のマイクで部屋の音の大きさを常時測り、1分ごとに HA の sensor へ送る常駐スクリプト（vaio 専用）。
 
 pw-record の生 PCM を stdout で受け、1秒ごとの RMS を dBFS にし、1分ぶんから Leq・max・L90 を出して
-sensor.noise_leq / sensor.noise_max / sensor.noise_l90 に POST する。録音は保存せず、マイクの設定も触らない。
+sensor.noise_leq / sensor.noise_max / sensor.noise_l90 に POST する。録音は保存せず、マイクの設定も触らない（音量・ゲインは会話エージェントと共有）。
+dBFS はマイク入力の上限を 0 とした相対値で、dB SPL ではない。
 HA に届かない1分は捨てて続け、pw-record が終わったら非0で抜けて systemd に再起動を任せる。
 
     python3 home/noise.py   # 普段は systemd --user の noise.service から起動
