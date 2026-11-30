@@ -195,7 +195,7 @@ automation:
     alias: Ohayo Alarm
     description: >-
       起床時刻からキッチンでアラーム音を鳴らし、玄関のボタンで止める。介入の間隔（input_number.ohayo_interval）たっても
-      押されなければスマホに1回電話し、間隔の 2 倍で「玄関にきてください」、3 倍で強く呼ぶ（ohayo_strong_volume）。
+      押されなければスマホに1回電話し、間隔の 2 倍で「玄関にきてください」、3 倍で強く呼んで天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。
       打ち切り（ohayo_limit）で止める。
       ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
     mode: single
@@ -245,6 +245,7 @@ automation:
                 color_temp_kelvin: 6500
             - variables:
                 pressed: false
+                blinking: false
             # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る（音量も毎回入れ直す）
             - repeat:
                 sequence:
@@ -262,6 +263,16 @@ automation:
                   - variables:
                       strong: "{{ relapsed or as_timestamp(now()) >= wake + interval * 3 }}"
                       voice: "{{ strong or as_timestamp(now()) >= wake + interval * 2 }}"
+                  # 強く呼ぶ間は天井を点滅させ続ける。待たずに次へ進むので、キッチンの声と並行して動く
+                  - if:
+                      - condition: template
+                        value_template: "{{ strong and not blinking }}"
+                    then:
+                      - action: script.turn_on
+                        target:
+                          entity_id: script.ceiling_blink
+                      - variables:
+                          blinking: true
                   # 呼び出しの後も音量は戻さない
                   - action: media_player.volume_set
                     continue_on_error: true
@@ -302,6 +313,21 @@ automation:
                 until:
                   - condition: template
                     value_template: "{{ pressed or as_timestamp(now()) >= end_at }}"
+            # 点滅を止めると消えたままのことがあるので、最大に点け直す
+            - if:
+                - condition: template
+                  value_template: "{{ blinking }}"
+              then:
+                - action: script.turn_off
+                  target:
+                    entity_id: script.ceiling_blink
+                - action: light.turn_on
+                  continue_on_error: true
+                  target:
+                    entity_id: light.ceiling
+                  data:
+                    brightness_pct: 100
+                    color_temp_kelvin: 6500
             - if:
                 - condition: template
                   value_template: "{{ not pressed }}"

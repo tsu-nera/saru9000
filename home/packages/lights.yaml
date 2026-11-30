@@ -34,6 +34,40 @@ script:
           entity_id: light.ceiling
         data:
           brightness_pct: "{{ pct | int }}"
+  ceiling_blink:
+    alias: 天井の点滅
+    description: >-
+      天井の電球 3 つを点滅させる。今の状態（点いている・消えている）を反転して戻すのを 1 回とし、times 回で元の状態に戻って終わる。
+      times を省くと script.turn_off で止めるまで続ける（途中で止めた後の照明は呼び出し側が決める）。
+    mode: restart
+    fields:
+      times:
+        name: 回数
+        description: 点滅する回数。省くと止めるまで続ける（30 分で自分から止まる）。
+        selector:
+          number:
+            min: 1
+            max: 100
+    variables:
+      was_on: "{{ is_state('light.ceiling', 'on') }}"
+      count: "{{ times | default(0) | int(0) }}"
+      # 止め忘れても一晩中続かないように
+      until_at: "{{ as_timestamp(now()) + 30 * 60 }}"
+    # 間に delay を置かない。SwitchBot Cloud は 3 つまとめた点け消しが返るまで約 6 秒かかり（11-30 実測）、それが周期になる
+    sequence:
+      - repeat:
+          sequence:
+            - action: "light.turn_{{ 'off' if was_on else 'on' }}"
+              continue_on_error: true
+              target:
+                entity_id: light.ceiling
+            - action: "light.turn_{{ 'on' if was_on else 'off' }}"
+              continue_on_error: true
+              target:
+                entity_id: light.ceiling
+          until:
+            - condition: template
+              value_template: "{{ (count > 0 and repeat.index >= count) or as_timestamp(now()) >= until_at }}"
   lights:
     alias: 照明
     description: >-
