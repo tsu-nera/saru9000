@@ -1,5 +1,5 @@
 # 目覚まし（smart_oyasumi の朝側）。時刻は HA の起床時刻だけが正本で、スマホのアラームには触らない。
-# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻からキッチンで呼んで玄関のボタンで止める（ohayo_alarm）。
+# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻からキッチンでアラームを鳴らして玄関のボタンで止める（ohayo_alarm）。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -194,8 +194,9 @@ automation:
   - id: ohayo_alarm
     alias: Ohayo Alarm
     description: >-
-      起床時刻からキッチンで 30 秒おきに玄関へ呼び、玄関のボタンで止める。介入の間隔（input_number.ohayo_interval）たっても
-      押されなければスマホに1回電話し、間隔の 2 倍たったら強く呼ぶ（ohayo_strong_volume）。打ち切り（ohayo_limit）で止める。
+      起床時刻からキッチンでアラーム音を鳴らし、玄関のボタンで止める。介入の間隔（input_number.ohayo_interval）たっても
+      押されなければスマホに1回電話し、間隔の 2 倍で「玄関にきてください」、3 倍で強く呼ぶ（ohayo_strong_volume）。
+      打ち切り（ohayo_limit）で止める。
       ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
     mode: single
     max_exceeded: silent
@@ -259,7 +260,8 @@ automation:
                       - variables:
                           phoned: true
                   - variables:
-                      strong: "{{ relapsed or as_timestamp(now()) >= wake + interval * 2 }}"
+                      strong: "{{ relapsed or as_timestamp(now()) >= wake + interval * 3 }}"
+                      voice: "{{ strong or as_timestamp(now()) >= wake + interval * 2 }}"
                   # 呼び出しの後も音量は戻さない
                   - action: media_player.volume_set
                     continue_on_error: true
@@ -267,14 +269,27 @@ automation:
                       entity_id: media_player.kitchen_speaker
                     data:
                       volume_level: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) / 100 }}"
-                  - action: tts.speak
-                    continue_on_error: true
-                    target:
-                      entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-                    data:
-                      media_player_entity_id: media_player.kitchen_speaker
-                      message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
-                      language: ja
+                  - if:
+                      - condition: template
+                        value_template: "{{ voice }}"
+                    then:
+                      - action: tts.speak
+                        continue_on_error: true
+                        target:
+                          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+                        data:
+                          media_player_entity_id: media_player.kitchen_speaker
+                          message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
+                          language: ja
+                    # アラーム音は 30 秒の電子音で、vaio の git 外 home/config/www/ に置く（作り方は README）
+                    else:
+                      - action: media_player.play_media
+                        continue_on_error: true
+                        target:
+                          entity_id: media_player.kitchen_speaker
+                        data:
+                          media_content_id: /local/ohayo_alarm.mp3
+                          media_content_type: music
                   # 前を通るだけの人感でなく、押さないと止まらないボタンで止める。押すと玄関の間接照明も切り替わる（ESPHome 側）
                   - wait_for_trigger:
                       - trigger: state
