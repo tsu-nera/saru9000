@@ -11,6 +11,8 @@
 
 ## やりたいこと → コマンド
 
+汎用の道具の使い方と、repo の外にある手順だけを載せる。特定の entity に `ha.py call` / `history` を当てはめただけの行は足さない（値・初回の投入はその YAML のコメント）。
+
 | やりたいこと | コマンド |
 |---|---|
 | Area・ドメインで絞って状態を見る | `python3 home/ha.py states --area mein` / `--domain light`（area_id は `ws config/area_registry/list`） |
