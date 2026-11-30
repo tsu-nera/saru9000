@@ -1,6 +1,6 @@
 """起床の判定: Tapo C220 で1枚撮り、丸めた寝袋が片付けてあるかを claude -p に答えさせて HA の input_select.ohayo_bed に書く。
 
-スマートおはよう（packages/smart_ohayo.yaml）が、玄関のボタンで目覚ましを止めた後に bed_check.sh 経由で vaio 上で呼ぶ。
+script.check_awake（packages/judgments.yaml）が bed_check.sh 経由で vaio 上で呼ぶ（スマートおはようが玄関のボタンの後に check_awake を呼ぶ）。
 撮る間だけ privacy mode を切り、画像は判定後に消す（残すのは判定結果だけ）。
 
     python3 home/bed_check.py [--keep IMAGE]   # --keep は手で確かめる時だけ。画像を残す

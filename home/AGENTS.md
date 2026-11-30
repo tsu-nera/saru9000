@@ -59,6 +59,13 @@ HA の設定や Google 連携を変えたら、入力と観測を組み合わせ
 - Waydroid（mouse）は NAT 内なので Cast 機器のページ（設定・再起動）は「Not available」。クラウド経由の機器一覧と自動化は使える
 - `waydroid shell` は受け取った stdin/stdout/stderr のファイルを root 所有に変える。直接呼ばず `waydroid.py` を使う
 
+## 判定
+
+- 判定（在宅か・起きたか等）は LLM がその場で決めず、`home/packages/judgments.yaml` の entity を名前で呼ぶ。一覧は label `judgment` で引く（`ws config/label_registry/list`、entity の labels）
+- 今の状態は `binary_sensor` / `sensor` で名前は `<対象>_<状態>`、attribute `reason` に根拠。問い合わせは `script.check_<対象>` で `{result, reason}` を返す
+- 中身（YAML の式・Python）を変えても entity ID は変えない。重くなった判定やテストが要る判定は Python に移し（`bed_check.py` のように）、結果を同じ entity に書く
+- 判定の entity を足したら label `judgment` を付ける（labels は置き換えなので既存の label も渡す）
+
 ## 落とし穴
 
 ### HA

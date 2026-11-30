@@ -60,21 +60,6 @@ template:
         state: >-
           {% set t = state_attr('sensor.mouse_cpu_mode', 'tach1') %}
           {{ 0 < t < 272 and state_attr('sensor.mouse_cpu_mode', 'duty1') < 100 }}
-      # 在宅。鍵を開けたまま外出しないので「開いている」は在宅。中から施錠するので「閉まっている」は外出とは
-      # 限らず、外出は施錠かつ person が家の外の時だけにする。person は外出の検知が数分〜十数分遅れ、1分で
-      # home ↔ not_home が揺れることもあるので off は10分続いてから。鍵は1日に数回 unavailable になるので、
-      # その間は person だけで決める（鍵の瞬断で外出中に毎回 on に跳ねないように）。
-      - name: 在宅
-        unique_id: home_occupied
-        default_entity_id: binary_sensor.home_occupied
-        device_class: occupancy
-        delay_off:
-          minutes: 10
-        state: >-
-          {% set lock = states('lock.sesame') %}
-          {% set p = states('person.tsunemichi_harada') %}
-          {{ lock in ['unlocked', 'unlocking', 'open', 'opening', 'jammed']
-             or p in ['home', 'unknown', 'unavailable'] }}
   - switch:
       - name: mouse 静音
         unique_id: mouse_quiet

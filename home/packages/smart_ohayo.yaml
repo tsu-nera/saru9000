@@ -40,21 +40,6 @@ input_number:
     mode: box
     unit_of_measurement: min
 
-input_select:
-  # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
-  ohayo_bed:
-    name: 寝袋の片付け
-    options:
-      - 未判定
-      - 判定中
-      - 片付けた
-      - 片付けていない
-      - 失敗
-
-# HA コンテナから vaio ホストの bed_check.sh を呼ぶ。鍵は authorized_keys の command= で bed_check.sh に固定（README）
-shell_command:
-  bed_check: ssh -i /config/.ssh/ha_bed_check -o UserKnownHostsFile=/config/.ssh/known_hosts -o BatchMode=yes tsu-nera@127.0.0.1 run
-
 template:
   - sensor:
       # time trigger は sensor.oyasumi_at と同じく timestamp の sensor で書く（時刻だけの input_datetime への offset は未確認）。
@@ -64,44 +49,6 @@ template:
         default_entity_id: sensor.ohayo_light_at
         device_class: timestamp
         state: "{{ today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=30) }}"
-
-script:
-  # 起きたかの判定の道具。どの automation からも response_variable で結果を受け取れる
-  check_awake:
-    alias: 起きたか確かめる
-    description: >-
-      カメラで丸めた寝袋が片付いているかを判定し（約 40 秒、その間 privacy mode が切れる）、
-      result に 片付けた・片付けていない・失敗 を返す。
-    mode: queued
-    sequence:
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.ohayo_bed
-        data:
-          option: 判定中
-      - action: shell_command.bed_check
-        continue_on_error: true
-      # 結果は bed_check.py が input_select.ohayo_bed に書く（privacy を切って 15 秒待ち＋claude）
-      - wait_for_trigger:
-          - trigger: state
-            entity_id: input_select.ohayo_bed
-            from: 判定中
-        timeout: "00:03:00"
-      - if:
-          - condition: state
-            entity_id: input_select.ohayo_bed
-            state: 判定中
-        then:
-          - action: input_select.select_option
-            target:
-              entity_id: input_select.ohayo_bed
-            data:
-              option: 失敗
-      - variables:
-          out:
-            result: "{{ states('input_select.ohayo_bed') }}"
-      - stop: 判定した
-        response_variable: out
 
 automation:
   - id: wake_light
@@ -120,8 +67,8 @@ automation:
         entity_id: input_boolean.smart_ohayo
         state: "on"
       - condition: state
-        entity_id: person.tsunemichi_harada
-        state: home
+        entity_id: binary_sensor.home_occupied
+        state: "on"
       # 朝に起床時刻を後ろへ変えると同じ朝にもう一度発火するので、12 時間に1回だけ
       - condition: template
         value_template: >-
@@ -231,8 +178,8 @@ automation:
                 - condition: not
                   conditions:
                     - condition: state
-                      entity_id: person.tsunemichi_harada
-                      state: home
+                      entity_id: binary_sensor.home_occupied
+                      state: "on"
               then:
                 - stop: 不在
             # 普段は wake_light で最大になっている。消された・wake_light が動かなかった朝と、寝袋に戻った時の保険。
