@@ -343,6 +343,8 @@ views:
       - condition: state
         entity: switch.app_block
         state: 'on'
+  - type: grid
+    cards:
     - type: heading
       heading: おはよう
       icon: mdi:weather-sunset-up
