@@ -352,6 +352,16 @@ views:
         columns: 6
       name: 起床時刻
     - type: tile
+      entity: input_number.ohayo_interval
+      grid_options:
+        columns: 6
+      name: 介入の間隔
+    - type: tile
+      entity: input_number.ohayo_limit
+      grid_options:
+        columns: 6
+      name: 呼び出しの打ち切り
+    - type: tile
       entity: sensor.sleep_as_android_next_alarm
       grid_options:
         columns: 6

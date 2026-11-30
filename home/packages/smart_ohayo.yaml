@@ -1,6 +1,6 @@
 # 起床時刻を HA に持ち、Sleep as Android にアラームを書き、起きるまで働きかける（smart_oyasumi の朝側）。
 # 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に最大にする。時刻はスマホのアラームでなく起床時刻から数える。
-# 起床時刻の 15・30・45・60 分後にカメラで寝袋を見て、片付いていなければ 15 分後は電話、30 分後からはキッチンで玄関へ呼ぶ。
+# 起床時刻から介入の間隔ごとにカメラで寝袋を見て、片付いていなければ最初は電話、2回目からはキッチンで玄関へ呼ぶ。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -13,6 +13,24 @@ input_datetime:
     name: 起床時刻
     has_date: false
     has_time: true
+
+# 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので一度 service で入れる（home/AGENTS.md）
+input_number:
+  ohayo_interval:
+    name: 介入の間隔
+    min: 5
+    max: 30
+    step: 5
+    mode: box
+    unit_of_measurement: min
+  # 起床時刻から何分後に呼び出しを終えるか。介入はこれより前の区切りだけ
+  ohayo_limit:
+    name: 呼び出しの打ち切り
+    min: 30
+    max: 120
+    step: 15
+    mode: box
+    unit_of_measurement: min
 
 input_select:
   # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
@@ -32,12 +50,12 @@ shell_command:
 template:
   - sensor:
       # time trigger は sensor.oyasumi_at と同じく timestamp の sensor で書く（時刻だけの input_datetime への offset は未確認）。
-      # today_at は日付が変わると読み直されるので、毎朝その日の起床時刻 + 10 分になる
+      # today_at は日付が変わると読み直されるので、毎朝その日の起床時刻 + 介入の間隔になる
       - name: 起床の判定時刻
         unique_id: ohayo_check_at
         default_entity_id: sensor.ohayo_check_at
         device_class: timestamp
-        state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=15) }}"
+        state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=states('input_number.ohayo_interval') | int(15)) }}"
       - name: 光目覚ましの開始時刻
         unique_id: ohayo_light_at
         default_entity_id: sensor.ohayo_light_at
@@ -245,10 +263,11 @@ automation:
   - id: ohayo_bed_check
     alias: Ohayo Bed Check
     description: >-
-      起床時刻の 15・30・45・60 分後に、在宅なら script.check_awake で丸めた寝袋が片付いているか見る。
-      片付いていれば「今日も一日がんばりましょう」で終わる。片付いていなければ（判定の失敗も）照明を最大にして、
-      15 分後はスマホに電話、30 分後からはキッチンで 30 秒おきに玄関へ呼ぶ（玄関の人感か次の区切りまで）。
-      玄関に来ても寝袋に戻っていないかは次の区切りで見直す。60 分後の呼び出しは 75 分後で打ち切る。
+      起床時刻から介入の間隔（input_number.ohayo_interval）ごと、打ち切り（ohayo_limit）より前の区切りで、
+      在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば「今日も一日がんばりましょう」で終わる。
+      片付いていなければ（判定の失敗も）照明を最大にして、最初の区切りはスマホに電話、2回目からはキッチンで
+      30 秒おきに玄関へ呼ぶ（玄関の人感か、次の区切り・打ち切りの早い方まで）。
+      玄関に来ても寝袋に戻っていないかは次の区切りで見直す。
     mode: single
     max_exceeded: silent
     triggers:
@@ -267,9 +286,12 @@ automation:
     actions:
       - variables:
           wake: "{{ today_at(states('input_datetime.ohayo_time')).isoformat() }}"
+          interval: "{{ states('input_number.ohayo_interval') | int(15) }}"
+          limit: "{{ states('input_number.ohayo_limit') | int(75) }}"
           greeted: false
       - repeat:
-          for_each: [15, 30, 45, 60]
+          # 起床時刻から何分後か（例: 15・30・45・60）
+          for_each: "{{ range(interval, limit, interval) | list }}"
           sequence:
             - delay:
                 seconds: "{{ [0, as_timestamp(wake) + repeat.item * 60 - as_timestamp(now())] | max }}"
@@ -306,8 +328,8 @@ automation:
                 color_temp_kelvin: 6500
             - if:
                 - condition: template
-                  value_template: "{{ repeat.item == 15 }}"
-              # 電話は 15 分後の1回だけ。結果は script.phone_call の trace。電話の失敗で止めない
+                  value_template: "{{ repeat.first }}"
+              # 電話は最初の区切りの1回だけ。結果は script.phone_call の trace。電話の失敗で止めない
               then:
                 - action: script.phone_call
                   continue_on_error: true
@@ -315,7 +337,7 @@ automation:
                     text: "{{ states('input_text.call_name') }}さん、おはようございます。"
               else:
                 - variables:
-                    until_at: "{{ as_timestamp(wake) + (repeat.item + 15) * 60 }}"
+                    until_at: "{{ as_timestamp(wake) + ([repeat.item + interval, limit] | min) * 60 }}"
                     arrived: false
                 # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
                 - repeat:

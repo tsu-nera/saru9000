@@ -43,6 +43,7 @@
 | スマートおやすみの電話の履歴（いつかけたか・結果） | いつ: `python3 home/ha.py history script.phone_call --minutes 1440`（`on` が通話中）。結果: `python3 home/ha.py ws trace/list '{"domain": "automation", "item_id": "oyasumi_call"}'` で `run_id` を引き、`trace/get`（同じ payload に `"run_id": "…"`）の変数 `call`。条件で止まった回は trace の condition で分かる |
 | スマートおやすみを止める・戻す | `python3 home/ha.py call input_boolean.turn_off input_boolean.smart_oyasumi` / `turn_on` |
 | 起床時刻を変える（既定 05:45 は dailybuild の rise_time と同じ。初回に一度入れる） | `python3 home/ha.py call input_datetime.set_datetime input_datetime.ohayo_time --data '{"time": "05:45:00"}'` |
+| スマートおはようの介入の間隔・打ち切り（分。既定 15・75。初回に一度入れる） | `python3 home/ha.py call input_number.set_value input_number.ohayo_interval --data '{"value": 15}'`（打ち切りは `input_number.ohayo_limit`） |
 | スマホのアラームを今すぐ書く | `python3 home/ha.py call script.set_phone_alarm` |
 | スマートおはようの経過（寝袋の判定・アラーム・電話）の履歴 | `python3 home/ha.py history input_select.ohayo_bed event.sleep_as_android_alarm_clock script.phone_call --minutes 1440`。呼び出しの流れは `ws trace/list` の `{"domain": "automation", "item_id": "ohayo_bed_check"}`、電話の結果は `{"domain": "script", "item_id": "phone_call"}` |
 | 起床の判定（カメラで寝袋が片付いているか）を今すぐ試す | HA の道具は `script.check_awake`（automation からは `response_variable` で `result` を受ける）。画像も見るなら vaio で `python3 home/bed_check.py --keep <scratchpad>/bed.jpg`（privacy を切って撮り、戻す。結果は `input_select.ohayo_bed` に書く）。HA からの実行のログは vaio の `~/.local/state/saru9000/bed_check.log` |
