@@ -22,10 +22,9 @@
 
 ## 光目覚まし
 
-スマホの時計アプリのアラームの少し前から、電球が暖色・暗めから白・最大へ明るくなる（`packages/wake_light.yaml`）。
+スマートおはようの一部。起床時刻の 30 分前から、電球が暖色・暗めから白・最大へ明るくなる（`packages/smart_ohayo.yaml`）。
 
-- 使う日: アラームを設定し、sleep mode を on にする（`python3 home/ha.py call switch.turn_on switch.adaptive_lighting_ceiling_sleep_mode`）
-- 前提: アラームを鳴らすスマホの Companion app で「設定 → Companion App → センサーの管理 → Next alarm」を有効にする
+- 使う日: スマートおはよう（`input_boolean.smart_ohayo`）を on にしておく。スマホで手で入れたアラームでは動かない
 
 ## 設置・入れ直し（vaio）
 

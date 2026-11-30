@@ -1,4 +1,5 @@
 # 起床時刻を HA に持ち、Sleep as Android にアラームを書いて、朝の段階を進める（smart_oyasumi の朝側）。
+# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に最大にする。時刻はスマホのアラームでなく起床時刻から数える。
 # 鳴動・スヌーズ・解除は Sleep as Android の event entity（webhook 経由）から受ける。
 # 完了は離床: 起床時刻の 10 分後にカメラで寝袋が片付いていれば完了、いなければ電話とキッチンで呼び、玄関の人感で完了。
 input_boolean:
@@ -49,6 +50,11 @@ template:
         default_entity_id: sensor.ohayo_check_at
         device_class: timestamp
         state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=10) }}"
+      - name: 光目覚ましの開始時刻
+        unique_id: ohayo_light_at
+        default_entity_id: sensor.ohayo_light_at
+        device_class: timestamp
+        state: "{{ today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=30) }}"
 
 script:
   # 起きたかの判定の道具。どの automation からも response_variable で結果を受け取れる
@@ -150,6 +156,94 @@ script:
               message: アラームを書けませんでした。手で入れてください
 
 automation:
+  # id は wake_light のまま（entity と履歴・ダッシュボードを引き継ぐ）
+  - id: wake_light
+    alias: Wake Light
+    description: >-
+      起床時刻の 30 分前から、電球を 1 分おきに 2700K/1% から 6500K/100% へ上げる。
+      エアコンが止まっていれば、script.aircon_auto の判定（外気温・室温）で冷暖房を点け、点けた時はサーキュレーターも回す。
+      スマートおはようが on で在宅の時だけ動く。
+    mode: single
+    triggers:
+      # スマホのアラーム（sensor.xiaomi_next_alarm）は Companion App が落ちると更新されないので見ない
+      - trigger: time
+        at: sensor.ohayo_light_at
+    conditions:
+      - condition: state
+        entity_id: input_boolean.smart_ohayo
+        state: "on"
+      - condition: state
+        entity_id: person.tsunemichi_harada
+        state: home
+      # 朝に起床時刻を後ろへ変えると同じ朝にもう一度発火するので、12 時間に1回だけ
+      - condition: template
+        value_template: >-
+          {% set last = state_attr(this.entity_id, 'last_triggered') %}
+          {{ last is none or now() - last > timedelta(hours=12) }}
+    variables:
+      lights:
+        - light.ceiling_left
+        - light.ceiling_center
+        - light.ceiling_right
+      steps: 30
+      step_seconds: 60
+      start: "{{ as_timestamp(now()) }}"
+    # ランプ中に手で消しても、Cloud の反映が遅く次の段の点灯に上書きされる。止めるなら automation.turn_off（実行中も止まる）。
+    # 点けた直後は Cloud の state がしばらく off のまま残るので、state で判定するなら開始後に変わったものだけを見る
+    actions:
+      # 冷暖房の判定・しきい値・設定温度は aircon.yaml。失敗してもランプは続ける
+      - action: script.aircon_auto
+        continue_on_error: true
+        response_variable: aircon
+      # 既に動いていた朝（running）は回さない
+      - if:
+          - condition: template
+            value_template: "{{ (aircon | default({})).get('result') in ['heat', 'cool'] }}"
+        then:
+          - action: switch.turn_on
+            continue_on_error: true
+            target:
+              entity_id: switch.circulator
+      # sleep mode を変えると manual_control がリセットされるので、先に切ってから manual にする
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling_sleep_mode
+      - action: adaptive_lighting.set_manual_control
+        data:
+          entity_id: switch.adaptive_lighting_ceiling
+          lights: "{{ lights }}"
+          manual_control: true
+      - repeat:
+          count: "{{ steps + 1 }}"
+          sequence:
+            - variables:
+                p: "{{ (repeat.index - 1) / steps }}"
+            # SwitchBot Cloud の一時的なエラーで止めず、次の段で追いつかせる
+            - action: light.turn_on
+              continue_on_error: true
+              target:
+                entity_id: "{{ lights }}"
+              data:
+                brightness_pct: "{{ (1 + 99 * p * p) | round(0) | int }}"
+                color_temp_kelvin: "{{ (2700 + 3800 * p) | round(0) | int }}"
+            # Cloud の遅延が積もらないよう開始時刻から数えて待つ
+            - if:
+                - condition: template
+                  value_template: "{{ repeat.index < steps + 1 }}"
+              then:
+                - delay:
+                    seconds: "{{ [0, start + step_seconds * repeat.index - as_timestamp(now())] | max }}"
+      # 最後の段は後が無いので、少し待ってもう一度送る
+      - delay:
+          seconds: 10
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: "{{ lights }}"
+        data:
+          brightness_pct: 100
+          color_temp_kelvin: 6500
+
   - id: ohayo_write_alarm
     alias: Ohayo Write Alarm
     description: 毎晩 21:00 と起床時刻を変えた時に、スマホのアラームを起床時刻へ書き直す。スマートおはようが on の時だけ。
@@ -281,6 +375,7 @@ automation:
                 entity_id: input_select.ohayo_stage
               data:
                 option: 呼び出し
+            # 普段は wake_light で最大になっている。鳴動の後に消された・wake_light が動かなかった朝の保険。
             # SwitchBot Cloud の一時的なエラーで止めない
             - action: light.turn_on
               continue_on_error: true

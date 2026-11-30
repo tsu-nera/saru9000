@@ -1,4 +1,4 @@
-# 就寝時刻に向けて段階的に働きかける（光目覚まし wake_light の就寝側）。
+# 就寝時刻に向けて段階的に働きかける（smart_ohayo の就寝側）。
 # 消灯しても照明は点け直せる。強制せず、各段階の遷移を input_select の履歴に残す。
 # 就寝時刻を過ぎても起きていそうなら、15 分おきに最大 3 回スマホに電話する（script.phone_call）。
 input_boolean:
@@ -31,7 +31,7 @@ input_select:
 
 template:
   - sensor:
-      # time trigger は wake_light の sensor.xiaomi_next_alarm と同じく sensor + offset で書く。
+      # time trigger は timestamp の sensor で書く（smart_ohayo の sensor.ohayo_check_at と同じ）。
       # input_datetime への offset は HA 2026.9 で未確認。timestamp はタイムゾーン付きでなければならない
       - name: 今夜の就寝時刻
         unique_id: oyasumi_at
@@ -176,7 +176,7 @@ automation:
               - action: script.oyasumi_announce
                 data:
                   message: 就寝まであと30分です
-              # 照明が 2700K・5% になる。翌朝は wake_light が切り、sleep_mode_noon_reset が取りこぼしの保険
+              # 照明が 2700K・5% になる。翌朝は wake_light（smart_ohayo）が切り、sleep_mode_noon_reset が取りこぼしの保険
               - action: switch.turn_on
                 target:
                   entity_id: switch.adaptive_lighting_ceiling_sleep_mode
@@ -273,3 +273,19 @@ automation:
         data:
           text: 寝ましょう、あなたのことを見守っています
         response_variable: call
+
+  - id: sleep_mode_noon_reset
+    alias: Sleep Mode Noon Reset
+    description: 昼 12 時に sleep mode が残っていれば切る（残ると朝まで 2700K・1% のままになる）。
+    mode: single
+    triggers:
+      - trigger: time
+        at: "12:00:00"
+    conditions:
+      - condition: state
+        entity_id: switch.adaptive_lighting_ceiling_sleep_mode
+        state: "on"
+    actions:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling_sleep_mode
