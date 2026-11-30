@@ -198,6 +198,7 @@ automation:
       押されなければスマホに1回電話し、間隔の 2 倍で「玄関にきてください」、3 倍で強く呼んで天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。
       打ち切り（ohayo_limit）で止める。
       ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
+      途中でスマートおはようを off にすると ohayo_stop が止める。
     mode: single
     max_exceeded: silent
     triggers:
@@ -363,10 +364,47 @@ automation:
                 seconds: "{{ interval }}"
             - action: script.check_awake
               response_variable: bed
+            # 起きたのはボタンで分かっているので、判定の失敗では呼び直さない（ヨガなどの最中に誤って鳴らさない）
             - if:
                 - condition: template
-                  value_template: "{{ bed.result == '片付けた' }}"
+                  value_template: "{{ bed.result != '片付けていない' }}"
               then:
-                - stop: 片付けた
+                - stop: 片付けた・判定の失敗
             - variables:
                 relapsed: true
+
+  - id: ohayo_stop
+    alias: Ohayo Stop
+    description: >-
+      スマートおはようを off にしたら、動いている目覚まし（ohayo_alarm）を途中でも止める。
+      点滅とキッチンの音を止め、天井は最大で残す。on に戻すのは本人。
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.smart_ohayo
+        to: "off"
+    conditions:
+      - condition: template
+        value_template: "{{ state_attr('automation.ohayo_alarm', 'current') | int(0) > 0 }}"
+    actions:
+      # automation を off にすると実行中の run も止まる。次の朝のためにすぐ on に戻す（条件の smart_ohayo が off なので発火はしない）
+      - action: automation.turn_off
+        target:
+          entity_id: automation.ohayo_alarm
+      - action: automation.turn_on
+        target:
+          entity_id: automation.ohayo_alarm
+      - action: script.turn_off
+        target:
+          entity_id: script.ceiling_blink
+      - action: media_player.media_stop
+        continue_on_error: true
+        target:
+          entity_id: media_player.kitchen_speaker
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: light.ceiling
+        data:
+          brightness_pct: 100
+          color_temp_kelvin: 6500
