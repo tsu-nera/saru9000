@@ -343,6 +343,23 @@ views:
       - condition: state
         entity: switch.app_block
         state: 'on'
+    # 介入プラン。時刻の決め方は smart_oyasumi.yaml の oyasumi_stages・oyasumi_call と揃える
+    - type: markdown
+      grid_options:
+        columns: full
+      content: |-
+        {% set t = states('sensor.oyasumi_at') | as_datetime(none) %}
+        {% if not is_state('input_boolean.smart_oyasumi', 'on') %}off
+        {% elif is_state('input_select.oyasumi_stage', '完了') %}今夜は完了（おやすみ済み）
+        {% elif t is none %}今夜の就寝が未設定
+        {% else %}{% set t = t | as_local %}
+        | 時刻 | |
+        |---|---|
+        | {{ (t - timedelta(minutes=30)).strftime('%H:%M') }} | あと30分・照明を落とす |
+        | {{ (t - timedelta(minutes=5)).strftime('%H:%M') }} | あと5分 |
+        | {{ t.strftime('%H:%M') }} | おやすみなさい・消灯 |
+        | {{ (t + timedelta(minutes=15)).strftime('%H:%M') }}・{{ (t + timedelta(minutes=30)).strftime('%H:%M') }}・{{ (t + timedelta(minutes=45)).strftime('%H:%M') }} | 起きていたら電話 |
+        {% endif %}
     - type: heading
       heading: おはよう
       icon: mdi:weather-sunset-up
@@ -371,6 +388,26 @@ views:
       grid_options:
         columns: 6
       name: 強い呼び出しの音量
+    # 介入プラン。時刻の決め方は smart_ohayo.yaml の wake_light・ohayo_alarm と揃える
+    - type: markdown
+      grid_options:
+        columns: full
+      content: |-
+        {% if not is_state('input_boolean.smart_ohayo', 'on') %}off
+        {% else %}
+        {% set w = today_at(states('input_datetime.ohayo_time')) %}
+        {% set w = w + timedelta(days=1) if w < now() - timedelta(hours=12) else w %}
+        {% set i = states('input_number.ohayo_interval') | int(15) %}
+        {% set l = states('input_number.ohayo_limit') | int(75) %}
+        | 時刻 | |
+        |---|---|
+        | {{ (w - timedelta(minutes=30)).strftime('%H:%M') }} | 光目覚まし |
+        | {{ w.strftime('%H:%M') }} | アラーム音（玄関のボタンで止める） |
+        {%- for k, label in [(1, '電話'), (2, '「玄関にきてください」'), (3, '「起きろ！」・点滅')] if i * k < l %}
+        | {{ (w + timedelta(minutes=i * k)).strftime('%H:%M') }} | {{ label }} |
+        {%- endfor %}
+        | {{ (w + timedelta(minutes=l)).strftime('%H:%M') }} | 打ち切り |
+        {% endif %}
   - type: grid
     cards:
     - type: heading
