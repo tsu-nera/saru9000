@@ -388,16 +388,6 @@ views:
       grid_options:
         columns: 6
       name: 強い呼び出しの音量
-    - type: tile
-      entity: input_text.ohayo_voice_normal
-      grid_options:
-        columns: full
-      name: 呼びかけ（普通）
-    - type: tile
-      entity: input_text.ohayo_voice_strong
-      grid_options:
-        columns: full
-      name: 呼びかけ（強い）
     # 介入プラン。時刻の決め方は smart_ohayo.yaml の wake_light・ohayo_alarm と揃える
     - type: markdown
       grid_options:
