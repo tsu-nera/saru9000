@@ -1,5 +1,5 @@
 # 本人の呼び名。読み上げの文では "{{ states('input_text.call_name') }}さん" と引く
-# initial を付けると HA の再起動のたびに戻るので付けない。値は一度だけ service で入れる（home/AGENTS.md）
+# initial を付けると HA の再起動のたびに戻るので付けない。値は一度だけ input_text.set_value で入れる
 input_text:
   call_name:
     name: 呼び名

@@ -7,14 +7,14 @@ input_boolean:
     name: スマートおはよう
     icon: mdi:weather-sunset-up
 
-# initial を付けると HA の再起動のたびに戻るので付けない。既定 05:45 は一度だけ service で入れる（home/AGENTS.md）
+# initial を付けると HA の再起動のたびに戻るので付けない。既定 05:45（dailybuild の rise_time と同じ）は一度だけ input_datetime.set_datetime で入れる
 input_datetime:
   ohayo_time:
     name: 起床時刻
     has_date: false
     has_time: true
 
-# 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので一度 service で入れる（home/AGENTS.md）
+# 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定（間隔 15・打ち切り 75）を一度 input_number.set_value で入れる
 input_number:
   ohayo_interval:
     name: 介入の間隔

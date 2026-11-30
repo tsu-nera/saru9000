@@ -17,10 +17,9 @@
 | 1 entity の詳細 | `python3 home/ha.py state light.xxx` |
 | service を呼ぶ（複数 entity 可） | `python3 home/ha.py call light.turn_on light.xxx light.yyy --data '{"brightness_pct": 30}'` |
 | いつ何が変わったか | `python3 home/ha.py history script.xxx light.xxx --minutes 30`（script は `on` が実行中） |
-| 冷暖房の判定のしきい値・設定温度を変える | `python3 home/ha.py call input_number.set_value input_number.aircon_xxx --data '{"value": …}'`（`aircon_heat_*` / `aircon_cool_*`）。判定結果は `python3 home/ha.py state sensor.aircon_recommended_mode`、判定で点けてよいかは `input_boolean.aircon_auto` |
+| automation・script が何をしたか（分岐・変数・返り値） | `python3 home/ha.py ws trace/list '{"domain": "automation", "item_id": "…"}'` で `run_id` を引き、`trace/get`（同じ payload に `"run_id": "…"`）。HA が残すのは直近の数回だけ |
 | entity ID・表示名・Area を変える | `python3 home/ha.py ws config/entity_registry/update '{"entity_id": "…", "new_entity_id": "…"}'`（Area は device ごとなら `config/device_registry/update`） |
 | integration の entry を探す・無効化 | `python3 home/ha.py ws config_entries/get '{"domain": "…"}'` / `config_entries/disable` |
-| カメラの privacy mode（映像を止める） | `python3 home/ha.py call switch.turn_on switch.tapo_c220_privacy` / `turn_off` |
 | 部屋の様子を見る（C270） | `python3 home/camera.py on` → `snap -o <scratchpad>/snap.jpg` → 画像を読む → `off` |
 | Tapo の静止画 | `python3 home/camera.py tapo snap -o <scratchpad>/tapo.jpg [--lights]` |
 | Tapo の首振り | `python3 home/camera.py tapo move left 2`（left/right/up/down、回数、`--speed`） |
@@ -30,24 +29,11 @@
 | 家の音をヘッドホンで聞く（iiyama 専用） | `python3 home/voice.py listen --seconds 40 -o <scratchpad>/home.wav` |
 | 録った wav を文字起こし | `python3 home/voice.py transcribe <scratchpad>/home.wav` |
 | Google Home アプリを見る・押す | `python3 home/waydroid.py start` → `shot -o <scratchpad>/home.png` → `tap X Y` |
-| スマホ・PC に通知を出す | `python3 home/ha.py call notify.mobile_app_<device> --data '{"title": "…", "message": "…"}'`（宛先は `ws get_services '{}'` の `notify`。HA で device を改名しても service 名は登録時のまま） |
-| スマホに電話して読み上げる | `python3 home/ha.py call script.phone_call --data '{"text": "…"}'`（結果は answered / no_answer / declined / failed / busy。repeat は既定 3） |
-| 読み上げで呼ぶ名前を変える（電話の文の「〇〇さん」。初回に一度入れる） | `python3 home/ha.py call input_text.set_value input_text.call_name --data '{"value": "…"}'` |
 | Nest Mini に読み上げさせる | `python3 home/ha.py call tts.speak tts.xxx --data '{"media_player_entity_id": "media_player.xxx", "message": "…", "language": "ja"}'` |
 | スマホ経由の電池残量（TICKR・イヤホン（機種ごと）・WiMAX）の最後の値をスマホに聞く | `set -a; . ./.env; set +a; curl -s "$TASKER_HTTP_URL$TASKER_HTTP_PATH"`（Xiaomi の Tasker が返す。機器ごとに `level` と `at`（epoch 秒）） |
 | Tasker のスクリプトを直す | `home/tasker/*.bsh` を直して `adb push home/tasker/<f>.bsh /sdcard/Download/saru9000/`。Tasker 側は `return source("/sdcard/Download/saru9000/<f>.bsh");` の1行なので触らない。結果は同じ場所の `battery.log` |
 | SwitchBot・Remo を HA 抜きで確認 | `python3 home/switchbot.py devices` / `python3 home/ir/<機器>.py on`（Remo ローカル API。建物 Wi-Fi 内からのみ） |
 | ゴミの日の予定を見る・直す | Google カレンダーの「ゴミ」を直す（HA には `calendar.gomi` として届く。繰り返し予定・年末年始は sensor 側で 1月1〜3日を落とす） |
-| 就寝時刻を変える（既定 22:30 は dailybuild の bed_time と同じ。初回に一度入れる） | `python3 home/ha.py call input_datetime.set_datetime input_datetime.oyasumi_time --data '{"time": "22:30:00"}'` |
-| スマートおやすみの段階の履歴 | `python3 home/ha.py history input_select.oyasumi_stage --minutes 1440` |
-| スマートおやすみの電話の履歴（いつかけたか・結果） | いつ: `python3 home/ha.py history script.phone_call --minutes 1440`（`on` が通話中）。結果: `python3 home/ha.py ws trace/list '{"domain": "automation", "item_id": "oyasumi_call"}'` で `run_id` を引き、`trace/get`（同じ payload に `"run_id": "…"`）の変数 `call`。条件で止まった回は trace の condition で分かる |
-| スマートおやすみを止める・戻す | `python3 home/ha.py call input_boolean.turn_off input_boolean.smart_oyasumi` / `turn_on` |
-| 起床時刻を変える（既定 05:45 は dailybuild の rise_time と同じ。初回に一度入れる） | `python3 home/ha.py call input_datetime.set_datetime input_datetime.ohayo_time --data '{"time": "05:45:00"}'` |
-| スマートおはようの介入の間隔・打ち切り（分。既定 15・75。初回に一度入れる） | `python3 home/ha.py call input_number.set_value input_number.ohayo_interval --data '{"value": 15}'`（打ち切りは `input_number.ohayo_limit`） |
-| スマホのアラームを今すぐ書く | `python3 home/ha.py call script.set_phone_alarm` |
-| スマートおはようの経過（寝袋の判定・アラーム・電話）の履歴 | `python3 home/ha.py history input_select.ohayo_bed event.sleep_as_android_alarm_clock script.phone_call --minutes 1440`。呼び出しの流れは `ws trace/list` の `{"domain": "automation", "item_id": "ohayo_bed_check"}`、電話の結果は `{"domain": "script", "item_id": "phone_call"}` |
-| 起床の判定（カメラで寝袋が片付いているか）を今すぐ試す | HA の道具は `script.check_awake`（automation からは `response_variable` で `result` を受ける）。画像も見るなら vaio で `python3 home/bed_check.py --keep <scratchpad>/bed.jpg`（privacy を切って撮り、戻す。結果は `input_select.ohayo_bed` に書く）。HA からの実行のログは vaio の `~/.local/state/saru9000/bed_check.log` |
-| 夜のアプリ停止（YouTube・Claude）を今すぐ止める・戻す | `python3 home/ha.py call switch.turn_on switch.app_block` / `turn_off`（すぐ戻す。止めてから `HOURS` 後には Tasker が自分で戻す）。止まっているかと解除時刻は `python3 home/ha.py state switch.app_block` / `input_datetime.app_block_until`（Tasker が結果を返した時だけ変わる）。止める長さは `home/tasker/app_block.bsh` の `HOURS` |
 | 風邪の流行（市の週報）を今すぐ取り直す | `python3 home/kansen.py`（`--dry-run` で送らない）。普段は vaio の routine `home/routines/kansen.md` が6時間ごとに回し、読めない時だけ Discord の DM が来る。`home/routines` は vaio の `~/.config/routine/dirs` に登録済み |
 | core・声で頼める文（HA の sentence trigger）を足す | `home/packages/voice_commands.yaml` |
 | `home/packages/*.yaml` の変更を反映 | merge → vaio の main で pull → `automation.reload` / `template.reload` / `script.reload`。`rest_command` を初めて足した時・`www/` を初めて作った時、`adaptive_lighting.yaml` を変えた時は毎回 HA の再起動（config entry の reload では読み直さない）。`home/dashboards/*.yaml` は pull 後にブラウザの再読み込みだけでよい |
@@ -89,6 +75,7 @@ HA の設定や Google 連携を変えたら、入力と観測を組み合わせ
 
 ### 機器
 
+- notify の service 名（`notify.mobile_app_<device>`）は登録時の device 名のまま。HA で device を改名しても変わらない
 - PC への通知（go-hass-agent）は、その PC が起きて HA に繋がっている間しか届かない。sleep 中は 500（`not connected to local push notifications`）で失敗し、後から届かない。スマホは端末の Tailscale が切れていても届く
 - 赤外線機器の state は最後に送ったコマンドで、実機の状態ではない。取りこぼしもある。点いたかはカメラで確かめる
 - Nature Remo の `climate.aircon` には turn_on も turn_off も無い。止めるのは `climate.set_hvac_mode` の `hvac_mode: "off"`（`turn_off` はエラーで script ごと止まる）。止まっている時に温度・風量を送るとモードが無くて失敗するので、`script.aircon_power_on` を先に通す

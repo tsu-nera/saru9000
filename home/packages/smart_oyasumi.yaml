@@ -7,7 +7,7 @@ input_boolean:
     name: スマートおやすみ
     icon: mdi:weather-night
 
-# initial を付けると HA の再起動のたびに戻るので付けない。既定 22:30 は一度だけ service で入れる（home/AGENTS.md）
+# initial を付けると HA の再起動のたびに戻るので付けない。既定 22:30（dailybuild の bed_time と同じ）は一度だけ input_datetime.set_datetime で入れる
 input_datetime:
   oyasumi_time:
     name: 就寝時刻

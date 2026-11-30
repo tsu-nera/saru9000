@@ -1,6 +1,6 @@
 """起床の判定: Tapo C220 で1枚撮り、丸めた寝袋が片付けてあるかを claude -p に答えさせて HA の input_select.ohayo_bed に書く。
 
-スマートおはよう（packages/smart_ohayo.yaml）が起床時刻の 15 分後から 15 分おきに bed_check.sh 経由で vaio 上で呼ぶ。
+スマートおはよう（packages/smart_ohayo.yaml）が起床時刻から介入の間隔ごとに bed_check.sh 経由で vaio 上で呼ぶ。
 撮る間だけ privacy mode を切り、画像は判定後に消す（残すのは判定結果だけ）。
 
     python3 home/bed_check.py [--keep IMAGE]   # --keep は手で確かめる時だけ。画像を残す
