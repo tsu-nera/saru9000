@@ -1,6 +1,5 @@
-# 起床時刻を HA に持ち、Sleep as Android にアラームを書き、起きるまで働きかける（smart_oyasumi の朝側）。
-# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に最大にする。時刻はスマホのアラームでなく起床時刻から数える。
-# 起床時刻から介入の間隔ごとにカメラで寝袋を見て、片付いていなければ最初は電話、2回目からはキッチンで玄関へ呼び（3回目から強く）、玄関のボタンで止める。
+# 目覚まし（smart_oyasumi の朝側）。時刻は HA の起床時刻だけが正本で、スマホのアラームには触らない。
+# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻からキッチンで呼んで玄関のボタンで止める（ohayo_alarm）。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -16,6 +15,7 @@ input_datetime:
 
 # 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定（間隔 15・打ち切り 75・強い呼び出しの音量 30）を一度 input_number.set_value で入れる
 input_number:
+  # 電話・強い呼び出しに上げるまでの時間と、ボタンの後に寝袋を見るまでの時間
   ohayo_interval:
     name: 介入の間隔
     min: 5
@@ -23,7 +23,7 @@ input_number:
     step: 5
     mode: box
     unit_of_measurement: min
-  # 3回目の区切りからの強い呼び出しの音量。普通の呼び出しは input_number.quiet_volume（smart_oyasumi.yaml）
+  # 強い呼び出しの音量。普通の呼び出しは input_number.quiet_volume（smart_oyasumi.yaml）
   ohayo_strong_volume:
     name: 強い呼び出しの音量
     min: 0
@@ -31,7 +31,7 @@ input_number:
     step: 5
     mode: box
     unit_of_measurement: "%"
-  # 起床時刻から何分後に呼び出しを終えるか。介入はこれより前の区切りだけ
+  # 起床時刻から何分後に呼び出しを終えるか
   ohayo_limit:
     name: 呼び出しの打ち切り
     min: 30
@@ -58,12 +58,7 @@ shell_command:
 template:
   - sensor:
       # time trigger は sensor.oyasumi_at と同じく timestamp の sensor で書く（時刻だけの input_datetime への offset は未確認）。
-      # today_at は日付が変わると読み直されるので、毎朝その日の起床時刻 + 介入の間隔になる
-      - name: 起床の判定時刻
-        unique_id: ohayo_check_at
-        default_entity_id: sensor.ohayo_check_at
-        device_class: timestamp
-        state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=states('input_number.ohayo_interval') | int(15)) }}"
+      # today_at は日付が変わると読み直されるので、毎朝その日の起床時刻 - 30 分になる
       - name: 光目覚ましの開始時刻
         unique_id: ohayo_light_at
         default_entity_id: sensor.ohayo_light_at
@@ -108,63 +103,7 @@ script:
       - stop: 判定した
         response_variable: out
 
-  set_phone_alarm:
-    alias: スマホのアラームを書く
-    description: ラベル saru9000 の Sleep as Android のアラームを、起床時刻の次の時刻に書き直す（スマホ側で編集した他のアラームは触らない）
-    mode: single
-    variables:
-      hh: "{{ states('input_datetime.ohayo_time')[0:2] | int }}"
-      mm: "{{ states('input_datetime.ohayo_time')[3:5] | int }}"
-      expected: >-
-        {% set t = today_at(states('input_datetime.ohayo_time')) %}
-        {{ (t + timedelta(days=1) if t <= now() else t).isoformat() }}
-    sequence:
-      # Sleep as Android は DISMISS_ALARM に対応しないので、ラベルを指定して無効にする。対象は saru9000 のアラームだけ
-      - action: notify.mobile_app_xiaomi
-        data:
-          message: command_broadcast_intent
-          data:
-            intent_action: com.urbandroid.sleep.alarmclock.ALARM_STATE_CHANGE
-            intent_package_name: com.urbandroid.sleep
-            intent_extras: "alarm_label:saru9000,alarm_enabled:false"
-      - delay: 5
-      # Companion App の「他のアプリの上に表示」と MIUIOP(10021)（adb で付与）が要る。
-      # SKIP_UI でも Sleep as Android の画面が前面に出るので、使っていない 21:00 に書く
-      - action: notify.mobile_app_xiaomi
-        data:
-          message: command_activity
-          data:
-            intent_action: android.intent.action.SET_ALARM
-            intent_package_name: com.urbandroid.sleep
-            intent_extras: >-
-              android.intent.extra.alarm.HOUR:{{ hh }},android.intent.extra.alarm.MINUTES:{{ mm }},android.intent.extra.alarm.MESSAGE:saru9000,android.intent.extra.alarm.SKIP_UI:true
-      # 確認は Sleep as Android の webhook で返る。sensor.xiaomi_next_alarm は Companion App が
-      # LOW_MEMORY でよく落ちて更新されないので使わない
-      - wait_template: "{{ (states('sensor.sleep_as_android_next_alarm') | as_datetime(none)) == (expected | as_datetime) }}"
-        timeout: "00:05:00"
-        continue_on_timeout: true
-      - if:
-          - condition: template
-            value_template: "{{ not wait.completed }}"
-        then:
-          - action: notify.mobile_app_bv5200_pro
-            continue_on_error: true
-            data:
-              title: おはよう
-              message: アラームを書けませんでした。手で入れてください
-          - action: notify.mobile_app_iiyama2026
-            continue_on_error: true
-            data:
-              title: おはよう
-              message: アラームを書けませんでした。手で入れてください
-          - action: notify.mobile_app_cachyos
-            continue_on_error: true
-            data:
-              title: おはよう
-              message: アラームを書けませんでした。手で入れてください
-
 automation:
-  # id は wake_light のまま（entity と履歴・ダッシュボードを引き継ぐ）
   - id: wake_light
     alias: Wake Light
     description: >-
@@ -252,36 +191,17 @@ automation:
           brightness_pct: 100
           color_temp_kelvin: 6500
 
-  - id: ohayo_write_alarm
-    alias: Ohayo Write Alarm
-    description: 毎晩 21:00 と起床時刻を変えた時に、スマホのアラームを起床時刻へ書き直す。スマートおはようが on の時だけ。
-    mode: single
-    triggers:
-      - trigger: time
-        at: "21:00:00"
-      - trigger: state
-        entity_id: input_datetime.ohayo_time
-    conditions:
-      - condition: state
-        entity_id: input_boolean.smart_ohayo
-        state: "on"
-    actions:
-      - action: script.set_phone_alarm
-
-  - id: ohayo_bed_check
-    alias: Ohayo Bed Check
+  - id: ohayo_alarm
+    alias: Ohayo Alarm
     description: >-
-      起床時刻から介入の間隔（input_number.ohayo_interval）ごと、打ち切り（ohayo_limit）より前の区切りで、
-      在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば「今日も一日がんばりましょう」で終わる。
-      片付いていなければ（判定の失敗も）照明を最大にして、最初の区切りはスマホに電話、2回目からはキッチンで
-      30 秒おきに玄関へ呼ぶ（玄関のボタンを押すか、次の区切り・打ち切りの早い方まで）。3回目からは強く呼ぶ（音量は ohayo_strong_volume、普通は quiet_volume）。
-      玄関に来ても寝袋に戻っていないかは次の区切りで見直す。
+      起床時刻からキッチンで 30 秒おきに玄関へ呼び、玄関のボタンで止める。介入の間隔（input_number.ohayo_interval）たっても
+      押されなければスマホに1回電話し、間隔の 2 倍たったら強く呼ぶ（ohayo_strong_volume）。打ち切り（ohayo_limit）で止める。
+      ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
     mode: single
     max_exceeded: silent
     triggers:
-      # アラームの webhook は届かない朝がある（11-30）ので、鳴動でなく起床時刻から数える
       - trigger: time
-        at: sensor.ohayo_check_at
+        at: input_datetime.ohayo_time
     conditions:
       - condition: state
         entity_id: input_boolean.smart_ohayo
@@ -293,16 +213,18 @@ automation:
           {{ last is none or now() - last > timedelta(hours=12) }}
     actions:
       - variables:
-          wake: "{{ today_at(states('input_datetime.ohayo_time')).isoformat() }}"
-          interval: "{{ states('input_number.ohayo_interval') | int(15) }}"
-          limit: "{{ states('input_number.ohayo_limit') | int(75) }}"
+          wake: "{{ as_timestamp(today_at(states('input_datetime.ohayo_time'))) }}"
+          interval: "{{ states('input_number.ohayo_interval') | int(15) * 60 }}"
+          end_at: "{{ as_timestamp(today_at(states('input_datetime.ohayo_time'))) + states('input_number.ohayo_limit') | int(75) * 60 }}"
+          phoned: false
           greeted: false
+          relapsed: false
+      # 1巡 = ボタンまで呼ぶ → 間隔をおいて寝袋を見る。各巡は stop で抜けるか打ち切りに近づくので、無限には回らない
       - repeat:
-          # 起床時刻から何分後か（例: 15・30・45・60）
-          for_each: "{{ range(interval, limit, interval) | list }}"
+          while:
+            - condition: template
+              value_template: "{{ true }}"
           sequence:
-            - delay:
-                seconds: "{{ [0, as_timestamp(wake) + repeat.item * 60 - as_timestamp(now())] | max }}"
             - if:
                 - condition: not
                   conditions:
@@ -311,21 +233,7 @@ automation:
                       state: home
               then:
                 - stop: 不在
-            - action: script.check_awake
-              response_variable: bed
-            - if:
-                - condition: template
-                  value_template: "{{ bed.result == '片付けた' }}"
-              then:
-                - if:
-                    - condition: template
-                      value_template: "{{ not greeted }}"
-                  then:
-                    - action: script.oyasumi_announce
-                      data:
-                        message: 今日も一日がんばりましょう
-                - stop: 片付けた
-            # 普段は wake_light で最大になっている。鳴動の後に消された・wake_light が動かなかった朝の保険。
+            # 普段は wake_light で最大になっている。消された・wake_light が動かなかった朝と、寝袋に戻った時の保険。
             # SwitchBot Cloud の一時的なエラーで止めない
             - action: light.turn_on
               continue_on_error: true
@@ -334,67 +242,90 @@ automation:
               data:
                 brightness_pct: 100
                 color_temp_kelvin: 6500
+            - variables:
+                pressed: false
+            # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る（音量も毎回入れ直す）
+            - repeat:
+                sequence:
+                  # 電話は1回だけ。終わるまで返らないので、キッチンの声と重ならない。電話の失敗で止めない
+                  - if:
+                      - condition: template
+                        value_template: "{{ not phoned and as_timestamp(now()) >= wake + interval }}"
+                    then:
+                      - action: script.phone_call
+                        continue_on_error: true
+                        data:
+                          text: "{{ states('input_text.call_name') }}さん、おはようございます。"
+                      - variables:
+                          phoned: true
+                  - variables:
+                      strong: "{{ relapsed or as_timestamp(now()) >= wake + interval * 2 }}"
+                  # 呼び出しの後も音量は戻さない
+                  - action: media_player.volume_set
+                    continue_on_error: true
+                    target:
+                      entity_id: media_player.kitchen_speaker
+                    data:
+                      volume_level: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) / 100 }}"
+                  - action: tts.speak
+                    continue_on_error: true
+                    target:
+                      entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+                    data:
+                      media_player_entity_id: media_player.kitchen_speaker
+                      message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
+                      language: ja
+                  # 前を通るだけの人感でなく、押さないと止まらないボタンで止める。押すと玄関の間接照明も切り替わる（ESPHome 側）
+                  - wait_for_trigger:
+                      - trigger: state
+                        entity_id: binary_sensor.atoms3_entrance_button
+                        from: "off"
+                        to: "on"
+                    timeout: "00:00:30"
+                  - variables:
+                      pressed: "{{ wait.trigger is not none }}"
+                until:
+                  - condition: template
+                    value_template: "{{ pressed or as_timestamp(now()) >= end_at }}"
             - if:
                 - condition: template
-                  value_template: "{{ repeat.first }}"
-              # 電話は最初の区切りの1回だけ。結果は script.phone_call の trace。電話の失敗で止めない
+                  value_template: "{{ not pressed }}"
               then:
-                - action: script.phone_call
+                - stop: 打ち切り
+            - if:
+                - condition: template
+                  value_template: "{{ not greeted }}"
+              then:
+                - action: media_player.volume_set
                   continue_on_error: true
+                  target:
+                    entity_id: media_player.kitchen_speaker
                   data:
-                    text: "{{ states('input_text.call_name') }}さん、おはようございます。"
-              else:
+                    volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
+                - action: tts.speak
+                  continue_on_error: true
+                  target:
+                    entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+                  data:
+                    media_player_entity_id: media_player.kitchen_speaker
+                    message: 今日も一日がんばりましょう
+                    language: ja
                 - variables:
-                    until_at: "{{ as_timestamp(wake) + ([repeat.item + interval, limit] | min) * 60 }}"
-                    arrived: false
-                    strong: "{{ repeat.index >= 3 }}"
-                # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る（音量も毎回入れ直す）
-                - repeat:
-                    sequence:
-                      # 呼び出しの後も音量は戻さない
-                      - action: media_player.volume_set
-                        continue_on_error: true
-                        target:
-                          entity_id: media_player.kitchen_speaker
-                        data:
-                          volume_level: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) / 100 }}"
-                      - action: tts.speak
-                        continue_on_error: true
-                        target:
-                          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-                        data:
-                          media_player_entity_id: media_player.kitchen_speaker
-                          message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
-                          language: ja
-                      # 前を通るだけの人感でなく、押さないと止まらないボタンで止める。押すと玄関の間接照明も切り替わる（ESPHome 側）
-                      - wait_for_trigger:
-                          - trigger: state
-                            entity_id: binary_sensor.atoms3_entrance_button
-                            from: "off"
-                            to: "on"
-                        timeout: "00:00:30"
-                      - variables:
-                          arrived: "{{ wait.trigger is not none }}"
-                    until:
-                      - condition: template
-                        value_template: "{{ arrived or as_timestamp(now()) >= until_at | float }}"
-                - if:
-                    - condition: template
-                      value_template: "{{ arrived and not greeted }}"
-                  then:
-                    - action: media_player.volume_set
-                      continue_on_error: true
-                      target:
-                        entity_id: media_player.kitchen_speaker
-                      data:
-                        volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
-                    - action: tts.speak
-                      continue_on_error: true
-                      target:
-                        entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-                      data:
-                        media_player_entity_id: media_player.kitchen_speaker
-                        message: 今日も一日がんばりましょう
-                        language: ja
-                    - variables:
-                        greeted: true
+                    greeted: true
+            # ボタンの後で寝袋に戻る抜け道をふさぐ。見る時刻が打ち切りを過ぎるなら見ない
+            - if:
+                - condition: template
+                  value_template: "{{ as_timestamp(now()) + interval >= end_at }}"
+              then:
+                - stop: 起きた
+            - delay:
+                seconds: "{{ interval }}"
+            - action: script.check_awake
+              response_variable: bed
+            - if:
+                - condition: template
+                  value_template: "{{ bed.result == '片付けた' }}"
+              then:
+                - stop: 片付けた
+            - variables:
+                relapsed: true

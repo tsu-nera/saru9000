@@ -40,7 +40,7 @@ input_select:
 
 template:
   - sensor:
-      # time trigger は timestamp の sensor で書く（smart_ohayo の sensor.ohayo_check_at と同じ）。
+      # time trigger は timestamp の sensor で書く（smart_ohayo の sensor.ohayo_light_at と同じ）。
       # input_datetime への offset は HA 2026.9 で未確認。timestamp はタイムゾーン付きでなければならない
       - name: 今夜の就寝時刻
         unique_id: oyasumi_at

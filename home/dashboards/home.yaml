@@ -371,11 +371,6 @@ views:
       grid_options:
         columns: 6
       name: 強い呼び出しの音量
-    - type: tile
-      entity: sensor.sleep_as_android_next_alarm
-      grid_options:
-        columns: 6
-      name: 次のアラーム
   - type: grid
     cards:
     - type: heading
