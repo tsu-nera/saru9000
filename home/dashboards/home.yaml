@@ -399,8 +399,6 @@ views:
         name: 就寝中
       - entity: switch.adaptive_lighting_ceiling_sleep_mode
         name: 照明のスリープ
-      - entity: input_select.ohayo_stage
-        name: おはようの段階
       - entity: input_select.ohayo_bed
         name: 寝袋の片付け
       grid_options:

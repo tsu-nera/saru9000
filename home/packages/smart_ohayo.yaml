@@ -1,6 +1,5 @@
 # 起床時刻を HA に持ち、Sleep as Android にアラームを書いて、朝の段階を進める（smart_oyasumi の朝側）。
 # 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に最大にする。時刻はスマホのアラームでなく起床時刻から数える。
-# 鳴動・スヌーズ・解除は Sleep as Android の event entity（webhook 経由）から受ける。
 # 完了は離床: 起床時刻の 10 分後にカメラで寝袋が片付いていれば完了、いなければ電話とキッチンで呼び、玄関の人感で完了。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
@@ -20,11 +19,6 @@ input_select:
     name: おはようの段階
     options:
       - 待機
-      - アラーム設定済み
-      - 鳴動
-      - スヌーズ
-      - 強める
-      - 解除
       - 呼び出し
       - 完了
   # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
@@ -131,14 +125,8 @@ script:
         continue_on_timeout: true
       - if:
           - condition: template
-            value_template: "{{ wait.completed }}"
+            value_template: "{{ not wait.completed }}"
         then:
-          - action: input_select.select_option
-            target:
-              entity_id: input_select.ohayo_stage
-            data:
-              option: アラーム設定済み
-        else:
           - action: notify.mobile_app_bv5200_pro
             continue_on_error: true
             data:
@@ -259,49 +247,6 @@ automation:
         state: "on"
     actions:
       - action: script.set_phone_alarm
-
-  - id: ohayo_events
-    alias: Ohayo Events
-    description: >-
-      Sleep as Android のアラームの鳴動・スヌーズ・解除を段階に写す（表示と履歴用）。
-      起きたかの判定と呼び出しは ohayo_bed_check が時刻で始めるので、ここは webhook が届かなくても困らない。
-      呼び出し・完了の後は段階を変えない。
-    mode: queued
-    triggers:
-      - trigger: state
-        entity_id: event.sleep_as_android_alarm_clock
-        # HA の再起動・reload で unavailable から前回の event に戻る変化を拾わない（夜中に前回の alert_dismiss などで発火する）
-        not_from:
-          - unavailable
-          - unknown
-        not_to:
-          - unavailable
-          - unknown
-    conditions:
-      - condition: state
-        entity_id: input_boolean.smart_ohayo
-        state: "on"
-      - condition: not
-        conditions:
-          - condition: state
-            entity_id: input_select.ohayo_stage
-            state:
-              - 呼び出し
-              - 完了
-      - condition: template
-        value_template: "{{ trigger.to_state.attributes.event_type in stages }}"
-    variables:
-      stages:
-        alert_start: 鳴動
-        snooze_clicked: スヌーズ
-        # 布団の中でも止められるので完了にはしない
-        alert_dismiss: 解除
-    actions:
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.ohayo_stage
-        data:
-          option: "{{ stages[trigger.to_state.attributes.event_type] }}"
 
   - id: ohayo_bed_check
     alias: Ohayo Bed Check
