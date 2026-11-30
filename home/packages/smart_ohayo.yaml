@@ -1,6 +1,6 @@
 # 起床時刻を HA に持ち、Sleep as Android にアラームを書き、起きるまで働きかける（smart_oyasumi の朝側）。
 # 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に最大にする。時刻はスマホのアラームでなく起床時刻から数える。
-# 起床時刻から介入の間隔ごとにカメラで寝袋を見て、片付いていなければ最初は電話、2回目からはキッチンで玄関へ呼ぶ。
+# 起床時刻から介入の間隔ごとにカメラで寝袋を見て、片付いていなければ最初は電話、2回目からはキッチンで玄関へ呼び（3回目から強く）、玄関のボタンで止める。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -266,7 +266,7 @@ automation:
       起床時刻から介入の間隔（input_number.ohayo_interval）ごと、打ち切り（ohayo_limit）より前の区切りで、
       在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば「今日も一日がんばりましょう」で終わる。
       片付いていなければ（判定の失敗も）照明を最大にして、最初の区切りはスマホに電話、2回目からはキッチンで
-      30 秒おきに玄関へ呼ぶ（玄関の人感か、次の区切り・打ち切りの早い方まで）。
+      30 秒おきに玄関へ呼ぶ（玄関のボタンを押すか、次の区切り・打ち切りの早い方まで）。3回目からは音量 5 で強く呼ぶ。
       玄関に来ても寝袋に戻っていないかは次の区切りで見直す。
     mode: single
     max_exceeded: silent
@@ -339,20 +339,33 @@ automation:
                 - variables:
                     until_at: "{{ as_timestamp(wake) + ([repeat.item + interval, limit] | min) * 60 }}"
                     arrived: false
-                # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
+                    strong: "{{ repeat.index >= 3 }}"
+                # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る（音量も毎回入れ直す）
                 - repeat:
                     sequence:
+                      # 呼び出しの後も音量は戻さない
+                      - if:
+                          - condition: template
+                            value_template: "{{ strong }}"
+                        then:
+                          - action: media_player.volume_set
+                            continue_on_error: true
+                            target:
+                              entity_id: media_player.kitchen_speaker
+                            data:
+                              volume_level: 0.5
                       - action: tts.speak
                         continue_on_error: true
                         target:
                           entity_id: tts.googlefan_yi_en_com_google_translate_en_com
                         data:
                           media_player_entity_id: media_player.kitchen_speaker
-                          message: 起きてますか？玄関にきてください。
+                          message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
                           language: ja
+                      # 前を通るだけの人感でなく、押さないと止まらないボタンで止める。押すと玄関の間接照明も切り替わる（ESPHome 側）
                       - wait_for_trigger:
                           - trigger: state
-                            entity_id: binary_sensor.atoms3_entrance_motion
+                            entity_id: binary_sensor.atoms3_entrance_button
                             from: "off"
                             to: "on"
                         timeout: "00:00:30"
