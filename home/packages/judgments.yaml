@@ -1,0 +1,102 @@
+# 判定（在宅か・起きたか等）。automation・agent・本人が名前で呼ぶものをここに置く。
+# 決まりは home/AGENTS.md の「判定」。
+template:
+  - binary_sensor:
+      # 在宅。鍵を開けたまま外出しないので「開いている」は在宅。中から施錠するので「閉まっている」は外出とは
+      # 限らず、外出は施錠かつ person が家の外の時だけにする。person は外出の検知が数分〜十数分遅れ、1分で
+      # home ↔ not_home が揺れることもあるので off は10分続いてから。鍵は1日に数回 unavailable になるので、
+      # その間は person だけで決める（鍵の瞬断で外出中に毎回 on に跳ねないように）。
+      - name: 在宅
+        unique_id: home_occupied
+        default_entity_id: binary_sensor.home_occupied
+        device_class: occupancy
+        delay_off:
+          minutes: 10
+        state: >-
+          {% set lock = states('lock.sesame') %}
+          {% set p = states('person.tsunemichi_harada') %}
+          {{ lock in ['unlocked', 'unlocking', 'open', 'opening', 'jammed']
+             or p in ['home', 'unknown', 'unavailable'] }}
+        attributes:
+          # state の off は delay_off を待つが、reason は今の材料ですぐ変わる
+          reason: >-
+            {% set lock = states('lock.sesame') %}
+            {% set p = states('person.tsunemichi_harada') %}
+            {% if lock in ['unlocked', 'unlocking', 'open', 'opening', 'jammed'] -%}
+            鍵が開いている
+            {%- elif p == 'home' -%}
+            person が home
+            {%- elif p in ['unknown', 'unavailable'] -%}
+            person が {{ p }}（在宅とみなす）
+            {%- elif lock in ['unavailable', 'unknown'] -%}
+            鍵が {{ lock }}、person は {{ p }}
+            {%- else -%}
+            鍵は施錠、person は {{ p }}
+            {%- endif %}
+
+input_select:
+  # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
+  ohayo_bed:
+    name: 寝袋の片付け
+    options:
+      - 未判定
+      - 判定中
+      - 片付けた
+      - 片付けていない
+      - 失敗
+
+# HA コンテナから vaio ホストの bed_check.sh を呼ぶ。鍵は authorized_keys の command= で bed_check.sh に固定（README）
+shell_command:
+  bed_check: ssh -i /config/.ssh/ha_bed_check -o UserKnownHostsFile=/config/.ssh/known_hosts -o BatchMode=yes tsu-nera@127.0.0.1 run
+
+script:
+  # 起きたかの判定の道具。どの automation からも response_variable で結果を受け取れる
+  check_awake:
+    alias: 起きたか確かめる
+    description: >-
+      カメラで丸めた寝袋が片付いているかを判定し（約 40 秒、その間 privacy mode が切れる）、
+      result に 片付けた・片付けていない・失敗 を、reason にその根拠を返す。
+    mode: queued
+    sequence:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.ohayo_bed
+        data:
+          option: 判定中
+      - action: shell_command.bed_check
+        continue_on_error: true
+        response_variable: bed_check
+      - variables:
+          timed_out: false
+      # 結果は bed_check.py が input_select.ohayo_bed に書く（privacy を切って 15 秒待ち＋claude）
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: input_select.ohayo_bed
+            from: 判定中
+        timeout: "00:03:00"
+      - if:
+          - condition: state
+            entity_id: input_select.ohayo_bed
+            state: 判定中
+        then:
+          - variables:
+              timed_out: true
+          - action: input_select.select_option
+            target:
+              entity_id: input_select.ohayo_bed
+            data:
+              option: 失敗
+      - variables:
+          out:
+            result: "{{ states('input_select.ohayo_bed') }}"
+            reason: >-
+              {% if states('input_select.ohayo_bed') in ['片付けた', '片付けていない'] -%}
+              カメラで寝袋を判定
+              {%- elif timed_out -%}
+              3分以内に結果が来なかった
+              {%- else -%}
+              bed_check が失敗を返した
+              {%- endif %}
+      - stop: 判定した
+        response_variable: out
+

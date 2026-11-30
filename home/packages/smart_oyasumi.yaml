@@ -83,8 +83,8 @@ script:
         example: 就寝まであと30分です
     sequence:
       - condition: state
-        entity_id: person.tsunemichi_harada
-        state: home
+        entity_id: binary_sensor.home_occupied
+        state: "on"
       - action: media_player.volume_set
         continue_on_error: true
         target:
@@ -254,8 +254,8 @@ automation:
         entity_id: input_select.oyasumi_stage
         state: 消灯
       - condition: state
-        entity_id: person.tsunemichi_harada
-        state: home
+        entity_id: binary_sensor.home_occupied
+        state: "on"
       # mouse_idle・mouse_screen_lock・bv5200_pro_interactive はほとんど変わらず当てにならない。iiyama_screen_lock は on の意味が未確認。
       # xiaomi_interactive は夜に Companion App が落とされて止まることがあるので、これだけに頼らない
       - condition: or
