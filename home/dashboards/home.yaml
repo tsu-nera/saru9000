@@ -370,11 +370,6 @@ views:
         columns: 6
       name: 起床時刻
     - type: tile
-      entity: input_select.ohayo_stage
-      grid_options:
-        columns: 6
-      name: 段階
-    - type: tile
       entity: sensor.sleep_as_android_next_alarm
       grid_options:
         columns: 6
