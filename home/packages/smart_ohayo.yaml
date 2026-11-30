@@ -1,6 +1,6 @@
 # 起床時刻を HA に持ち、Sleep as Android にアラームを書き、起きるまで働きかける（smart_oyasumi の朝側）。
 # 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に最大にする。時刻はスマホのアラームでなく起床時刻から数える。
-# 完了は離床: 起床時刻の 10 分後にカメラで寝袋が片付いていれば完了、いなければ電話とキッチンで呼び、玄関の人感で完了。
+# 起床時刻の 15・30・45・60 分後にカメラで寝袋を見て、片付いていなければ 15 分後は電話、30 分後からはキッチンで玄関へ呼ぶ。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -37,7 +37,7 @@ template:
         unique_id: ohayo_check_at
         default_entity_id: sensor.ohayo_check_at
         device_class: timestamp
-        state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=10) }}"
+        state: "{{ today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=15) }}"
       - name: 光目覚ましの開始時刻
         unique_id: ohayo_light_at
         default_entity_id: sensor.ohayo_light_at
@@ -245,11 +245,10 @@ automation:
   - id: ohayo_bed_check
     alias: Ohayo Bed Check
     description: >-
-      起床時刻の 10 分後、在宅なら script.check_awake で丸めた寝袋が片付いているか見る。片付いていれば完了。
-      そうでなければ（判定の失敗も）照明を上げてスマホに電話し、終わったらもう一度寝袋を見る。まだなら
-      キッチンで 30 秒おきに呼んで玄関の人感で完了にする。
-      30 分で玄関に来なければ判定からやり直す。玄関で完了しても 15 分後にもう一度寝袋を見て、戻っていれば呼び直す。
-      呼び出しは最大 3 巡。最初に完了した時だけ「今日も一日がんばりましょう」と読み上げる。
+      起床時刻の 15・30・45・60 分後に、在宅なら script.check_awake で丸めた寝袋が片付いているか見る。
+      片付いていれば「今日も一日がんばりましょう」で終わる。片付いていなければ（判定の失敗も）照明を最大にして、
+      15 分後はスマホに電話、30 分後からはキッチンで 30 秒おきに玄関へ呼ぶ（玄関の人感か次の区切りまで）。
+      玄関に来ても寝袋に戻っていないかは次の区切りで見直す。60 分後の呼び出しは 75 分後で打ち切る。
     mode: single
     max_exceeded: silent
     triggers:
@@ -267,14 +266,13 @@ automation:
           {{ last is none or now() - last > timedelta(hours=12) }}
     actions:
       - variables:
-          calls: 0
+          wake: "{{ today_at(states('input_datetime.ohayo_time')).isoformat() }}"
           greeted: false
-      # 各巡は stop で抜けるか calls を 1 増やすので、無限には回らない
       - repeat:
-          while:
-            - condition: template
-              value_template: "{{ true }}"
+          for_each: [15, 30, 45, 60]
           sequence:
+            - delay:
+                seconds: "{{ [0, as_timestamp(wake) + repeat.item * 60 - as_timestamp(now())] | max }}"
             - if:
                 - condition: not
                   conditions:
@@ -297,13 +295,6 @@ automation:
                       data:
                         message: 今日も一日がんばりましょう
                 - stop: 片付けた
-            - if:
-                - condition: template
-                  value_template: "{{ calls >= 3 }}"
-              then:
-                - stop: 呼び出しの上限
-            - variables:
-                calls: "{{ calls + 1 }}"
             # 普段は wake_light で最大になっている。鳴動の後に消された・wake_light が動かなかった朝の保険。
             # SwitchBot Cloud の一時的なエラーで止めない
             - action: light.turn_on
@@ -313,64 +304,44 @@ automation:
               data:
                 brightness_pct: 100
                 color_temp_kelvin: 6500
-            # 電話と玄関の呼び出しは重ねない。電話は呼び出し（最長45秒）と読み上げが終わるまで返らないので、終わるのを待つ。
-            # 結果は script.phone_call の trace。電話の失敗で玄関の呼び出しを止めない
-            - action: script.phone_call
-              continue_on_error: true
-              data:
-                text: "{{ states('input_text.call_name') }}さん、おはようございます。"
-            # 電話で起きて片付けたなら、キッチンで呼ばずに完了
-            - action: script.check_awake
-              response_variable: bed
             - if:
                 - condition: template
-                  value_template: "{{ bed.result == '片付けた' }}"
+                  value_template: "{{ repeat.item == 15 }}"
+              # 電話は 15 分後の1回だけ。結果は script.phone_call の trace。電話の失敗で止めない
               then:
-                - if:
-                    - condition: template
-                      value_template: "{{ not greeted }}"
-                  then:
-                    - action: script.oyasumi_announce
-                      data:
-                        message: 今日も一日がんばりましょう
-                - stop: 片付けた
-            - variables:
-                deadline: "{{ (now() + timedelta(minutes=30)).isoformat() }}"
-                arrived: false
-            # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
-            - repeat:
-                sequence:
-                  - action: tts.speak
-                    continue_on_error: true
-                    target:
-                      entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-                    data:
-                      media_player_entity_id: media_player.kitchen_speaker
-                      message: 起きてますか？玄関にきてください。
-                      language: ja
-                  - wait_for_trigger:
-                      - trigger: state
-                        entity_id: binary_sensor.atoms3_entrance_motion
-                        from: "off"
-                        to: "on"
-                    timeout: "00:00:30"
-                  - if:
-                      - condition: template
-                        value_template: "{{ wait.trigger is not none }}"
-                    then:
+                - action: script.phone_call
+                  continue_on_error: true
+                  data:
+                    text: "{{ states('input_text.call_name') }}さん、おはようございます。"
+              else:
+                - variables:
+                    until_at: "{{ as_timestamp(wake) + (repeat.item + 15) * 60 }}"
+                    arrived: false
+                # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る
+                - repeat:
+                    sequence:
+                      - action: tts.speak
+                        continue_on_error: true
+                        target:
+                          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+                        data:
+                          media_player_entity_id: media_player.kitchen_speaker
+                          message: 起きてますか？玄関にきてください。
+                          language: ja
+                      - wait_for_trigger:
+                          - trigger: state
+                            entity_id: binary_sensor.atoms3_entrance_motion
+                            from: "off"
+                            to: "on"
+                        timeout: "00:00:30"
                       - variables:
-                          arrived: true
-                until:
-                  - condition: template
-                    value_template: "{{ arrived or now() >= as_datetime(deadline) }}"
-            # 玄関に来た。寝袋に戻る抜け道をふさぐため、15 分後に次の巡の判定で見直す
-            - if:
-                - condition: template
-                  value_template: "{{ arrived }}"
-              then:
+                          arrived: "{{ wait.trigger is not none }}"
+                    until:
+                      - condition: template
+                        value_template: "{{ arrived or as_timestamp(now()) >= until_at | float }}"
                 - if:
                     - condition: template
-                      value_template: "{{ not greeted }}"
+                      value_template: "{{ arrived and not greeted }}"
                   then:
                     - action: tts.speak
                       continue_on_error: true
@@ -382,4 +353,3 @@ automation:
                         language: ja
                     - variables:
                         greeted: true
-                - delay: "00:15:00"
