@@ -364,7 +364,7 @@ automation:
                 seconds: "{{ interval }}"
             - action: script.check_awake
               response_variable: bed
-            # 起きたのはボタンで分かっているので、判定の失敗では呼び直さない（ヨガなどの最中に誤って鳴らさない）
+            # 起きたのはボタンで分かっているので、判定の失敗では呼び直さない（起きて動いている間に誤って鳴らさない）
             - if:
                 - condition: template
                   value_template: "{{ bed.result != '片付けていない' }}"
