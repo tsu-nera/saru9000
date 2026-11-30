@@ -1,5 +1,5 @@
 # 就寝時刻に向けて段階的に働きかける（smart_ohayo の就寝側）。
-# 消灯しても照明は点け直せる。強制せず、各段階の遷移を input_select の履歴に残す。
+# 消灯しても照明は点け直せる。強制しない。段階（input_select）は消灯・延長・完了を他の処理に伝える内部の状態で、画面には出さない。
 # 就寝時刻を過ぎても起きていそうなら、15 分おきに最大 3 回スマホに電話する（script.phone_call）。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
@@ -23,8 +23,6 @@ input_select:
     name: おやすみの段階
     options:
       - 待機
-      - 就寝準備
-      - 消灯予告
       - 消灯
       - 延長
       - 完了
@@ -136,7 +134,7 @@ automation:
     alias: Oyasumi Stages
     description: >-
       sensor.oyasumi_at を基準に 30 分前・5 分前・就寝時刻で、
-      就寝準備・消灯予告・消灯 の順に動く。30 分前と 5 分前は在宅なら残り時間を、就寝時刻は「おやすみなさい」を読み上げる。スマートおやすみが on で、段階が「完了」でない時だけ。その後の電話は oyasumi_call。
+      照明を落とす・消灯を予告する・消灯 の順に動く。30 分前と 5 分前は在宅なら残り時間を、就寝時刻は「おやすみなさい」を読み上げる。スマートおやすみが on で、段階が「完了」でない時だけ。その後の電話は oyasumi_call。
     mode: queued
     triggers:
       - trigger: time
@@ -168,11 +166,6 @@ automation:
               - condition: trigger
                 id: prepare
             sequence:
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.oyasumi_stage
-                data:
-                  option: 就寝準備
               - action: script.oyasumi_announce
                 data:
                   message: 就寝まであと30分です
@@ -184,11 +177,6 @@ automation:
               - condition: trigger
                 id: lights_notice
             sequence:
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.oyasumi_stage
-                data:
-                  option: 消灯予告
               - action: script.oyasumi_announce
                 data:
                   message: 就寝まであと5分です

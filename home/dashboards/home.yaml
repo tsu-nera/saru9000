@@ -323,11 +323,6 @@ views:
         columns: 6
       name: 今夜の就寝
     - type: tile
-      entity: input_select.oyasumi_stage
-      grid_options:
-        columns: 6
-      name: 段階
-    - type: tile
       entity: switch.app_block
       grid_options:
         columns: 6
@@ -343,19 +338,6 @@ views:
       - condition: state
         entity: switch.app_block
         state: 'on'
-    - type: heading
-      heading: 夜
-      icon: mdi:sleep
-    - type: tile
-      entity: input_boolean.sleeping
-      grid_options:
-        columns: 6
-      name: 就寝中
-    - type: tile
-      entity: switch.adaptive_lighting_ceiling_sleep_mode
-      grid_options:
-        columns: 6
-      name: 照明のスリープ
     - type: heading
       heading: おはよう
       icon: mdi:weather-sunset-up
@@ -374,30 +356,6 @@ views:
       grid_options:
         columns: 6
       name: 次のアラーム
-    - type: tile
-      entity: input_select.ohayo_bed
-      grid_options:
-        columns: 6
-      name: 寝袋の片付け
-  - type: grid
-    cards:
-    - type: heading
-      heading: 履歴
-      icon: mdi:chart-timeline
-    - type: history-graph
-      title: 夜の流れ
-      hours_to_show: 24
-      entities:
-      - entity: input_select.oyasumi_stage
-        name: おやすみの段階
-      - entity: input_boolean.sleeping
-        name: 就寝中
-      - entity: switch.adaptive_lighting_ceiling_sleep_mode
-        name: 照明のスリープ
-      - entity: input_select.ohayo_bed
-        name: 寝袋の片付け
-      grid_options:
-        columns: full
   - type: grid
     cards:
     - type: heading
