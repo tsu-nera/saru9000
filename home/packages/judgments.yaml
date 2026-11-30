@@ -20,9 +20,9 @@ template:
         attributes:
           # state の off は delay_off を待つが、reason は今の材料ですぐ変わる
           reason: >-
-            {% set lock = states('lock.sesame') %}
-            {% set p = states('person.tsunemichi_harada') %}
-            {% if lock in ['unlocked', 'unlocking', 'open', 'opening', 'jammed'] -%}
+            {%- set lock = states('lock.sesame') %}
+            {%- set p = states('person.tsunemichi_harada') %}
+            {%- if lock in ['unlocked', 'unlocking', 'open', 'opening', 'jammed'] -%}
             鍵が開いている
             {%- elif p == 'home' -%}
             person が home
@@ -90,7 +90,7 @@ script:
           out:
             result: "{{ states('input_select.ohayo_bed') }}"
             reason: >-
-              {% if states('input_select.ohayo_bed') in ['片付けた', '片付けていない'] -%}
+              {%- if states('input_select.ohayo_bed') in ['片付けた', '片付けていない'] -%}
               カメラで寝袋を判定
               {%- elif timed_out -%}
               3分以内に結果が来なかった
