@@ -198,7 +198,7 @@ automation:
       押されなければスマホに1回電話し、間隔の 2 倍で普通に、3 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。
       打ち切り（ohayo_limit）で止める。
       ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
-      途中でスマートおはようを off にすると ohayo_stop が止める。段階を変えたらダッシュボード（dashboards/home.yaml）の介入プランも直す。
+      途中でスマートおはようを off にすると ohayo_stop が止める。
     mode: single
     max_exceeded: silent
     triggers:

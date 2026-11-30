@@ -151,7 +151,7 @@ automation:
     alias: Oyasumi Stages
     description: >-
       sensor.oyasumi_at を基準に 30 分前・5 分前・就寝時刻で、
-      照明を落とす・消灯を予告する・消灯 の順に動く。30 分前と 5 分前は在宅なら残り時間を、就寝時刻は「おやすみなさい」を読み上げる。スマートおやすみが on で、段階が「完了」でない時だけ。その後の電話は oyasumi_call。時刻を変えたらダッシュボード（dashboards/home.yaml）の介入プランも直す。
+      照明を落とす・消灯を予告する・消灯 の順に動く。30 分前と 5 分前は在宅なら残り時間を、就寝時刻は「おやすみなさい」を読み上げる。スマートおやすみが on で、段階が「完了」でない時だけ。その後の電話は oyasumi_call。
     mode: queued
     triggers:
       - trigger: time
