@@ -131,7 +131,8 @@ script:
             intent_extras: >-
               android.intent.extra.alarm.HOUR:{{ hh }},android.intent.extra.alarm.MINUTES:{{ mm }},android.intent.extra.alarm.MESSAGE:saru9000,android.intent.extra.alarm.SKIP_UI:true
       # 確認は Sleep as Android の webhook で返る。sensor.xiaomi_next_alarm は Companion App が
-      # LOW_MEMORY でよく落ちて更新されないので使わない
+      # LOW_MEMORY でよく落ちて更新されないので使わない。アプリに設定する webhook URL は vaio の Tailscale IP
+      # （HA が表示する LAN の URL は、LAN の 8123 を Google の機器にしか開けていないので届かない）
       - wait_template: "{{ (states('sensor.sleep_as_android_next_alarm') | as_datetime(none)) == (expected | as_datetime) }}"
         timeout: "00:05:00"
         continue_on_timeout: true

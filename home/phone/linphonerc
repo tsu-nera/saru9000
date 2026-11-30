@@ -1,5 +1,8 @@
 # server.py が起動のたびに user・password の欄を埋めて、HOME の下の linphonerc（権限 600）に書き、linphonec -c で渡す。
 # 認証情報は linphonec の register コマンドで渡さない（コマンドが出力にエコーされ、パスワードが docker logs に出る）
+# docker logs phone に registered, identity= が出ていなければログインできていない（発信は failed になる）。
+# 発信は受ける側と別の発信用アカウントでログインし TLS で出す。未登録の baresip では UDP だと WiMAX 経路で 200 OK が届かず、
+# TLS だと Record-Route の sips: で切れた
 [sip]
 # vaio では 5060・5070 が使われている。試験用の linphonec（5062・5063）とも被らない値にする
 sip_port=5066

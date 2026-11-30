@@ -1,5 +1,6 @@
 # エアコン（Nature Remo の climate.aircon）の補助。
-# この integration には turn_on が無く、止まっている時に温度・風量を送るとモードが無くて失敗する。
+# この integration には turn_on も turn_off も無い（turn_off はエラーで script ごと止まる。止めるのは set_hvac_mode の off）。
+# 止まっている時に温度・風量を送るとモードが無くて失敗するので、他の script からは script.aircon_power_on を先に通す。
 # 最後に使ったモードを覚えておき、止まっていればそのモードで動かしてから操作する。
 #
 # 冷暖房を入れるかの判定（sensor.aircon_recommended_mode）: 外気温で季節（冷房か暖房か）を、室温でいま要るかを決める。

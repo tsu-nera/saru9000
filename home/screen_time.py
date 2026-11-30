@@ -3,6 +3,7 @@
 go-hass-agent が送る sensor.<PC>_active_app の履歴を 04:00 から読み直し、アプリ名が入っていて
 離席（binary_sensor.<PC>_idle）でも電源断（sensor.<PC>_power_state）でもない時間を足す。
 毎回その日の頭から計算し直すので、途中で落ちても数字はずれない。HA に届かない回は捨てて続ける。
+0 分のままなら、まず sensor.<PC>_active_app が none で止まっていないか見る（go-hass-agent が niri の前面ウィンドウを取れていない）。
 
     python3 home/screen_time.py          # 普段は systemd --user の screen_time.service から起動
     python3 home/screen_time.py --once   # 1回だけ集計して送り、結果を JSON で出す
