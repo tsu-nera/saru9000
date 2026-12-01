@@ -47,13 +47,12 @@ script:
     icon: mdi:delete
     mode: single
     sequence:
-      - action: tts.speak
-        target:
-          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+      # 在宅は 20 時の automation が見る。Google のルーティンから頼まれた時は判定に関わらず答える
+      - action: script.speak
         data:
-          media_player_entity_id: media_player.kitchen_speaker
+          speaker: kitchen
           message: "{{ state_attr('sensor.gomi_tomorrow', 'message') }}"
-          language: ja
+          only_when_home: false
 
 automation:
   - id: gomi_tomorrow_evening

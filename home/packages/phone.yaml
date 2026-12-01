@@ -29,10 +29,10 @@ script:
             min: 1
             max: 10
     sequence:
-      # 部屋にいれば鳴る前に知らせる。在宅の判定と Cast の失敗の扱いは oyasumi_announce に任せ、終わるのを待たずに発信する
+      # 部屋にいれば鳴る前に知らせる。在宅の判定と Cast の失敗の扱いは script.speak に任せ、終わるのを待たずに発信する
       - action: script.turn_on
         target:
-          entity_id: script.oyasumi_announce
+          entity_id: script.speak
         data:
           variables:
             message: 電話かけます

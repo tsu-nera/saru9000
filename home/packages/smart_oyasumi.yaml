@@ -20,7 +20,7 @@ input_datetime:
 
 # 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定 10 を一度 input_number.set_value で入れる
 input_number:
-  # 夜と朝の読み上げ（oyasumi_announce・スマートおはようの普通の呼び出し）を鳴らす直前に毎回入れる。後で戻さない
+  # script.speak の既定の音量（夜と朝の読み上げ・ゴミの案内）。鳴らす直前に毎回入れ、後で戻さない
   quiet_volume:
     name: 夜と朝の読み上げの音量
     min: 0
@@ -72,34 +72,6 @@ script:
           entity_id: input_select.oyasumi_stage
         data:
           option: 延長
-
-  oyasumi_announce:
-    alias: おやすみの読み上げ
-    description: 在宅ならメインのスピーカーで読み上げる
-    mode: queued
-    fields:
-      message:
-        description: 読み上げる文
-        example: 就寝まであと30分です
-    sequence:
-      - condition: state
-        entity_id: binary_sensor.home_occupied
-        state: "on"
-      - action: media_player.volume_set
-        continue_on_error: true
-        target:
-          entity_id: media_player.main_speaker
-        data:
-          volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
-      # Cast の失敗（tts_proxy に届かない等）で呼び出し元の段階を止めない
-      - action: tts.speak
-        continue_on_error: true
-        target:
-          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-        data:
-          media_player_entity_id: media_player.main_speaker
-          message: "{{ message }}"
-          language: ja
 
 automation:
   - id: oyasumi_reset
@@ -183,7 +155,7 @@ automation:
               - condition: trigger
                 id: prepare
             sequence:
-              - action: script.oyasumi_announce
+              - action: script.speak
                 data:
                   message: 就寝まであと30分です
               # 照明が 2700K・5% になる。翌朝は wake_light（smart_ohayo）が切り、sleep_mode_noon_reset が取りこぼしの保険
@@ -194,7 +166,7 @@ automation:
               - condition: trigger
                 id: lights_notice
             sequence:
-              - action: script.oyasumi_announce
+              - action: script.speak
                 data:
                   message: 就寝まであと5分です
           - conditions:
@@ -206,7 +178,7 @@ automation:
                   entity_id: input_select.oyasumi_stage
                 data:
                   option: 消灯
-              - action: script.oyasumi_announce
+              - action: script.speak
                 data:
                   message: おやすみなさい
               # 照明と空調（switch.kucho: エアコンとサーキュレーター）を止める。state は監視しないので、点け直しても再び消さない。

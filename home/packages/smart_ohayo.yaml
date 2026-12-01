@@ -221,27 +221,26 @@ automation:
                           entity_id: script.ceiling_blink
                       - variables:
                           blinking: true
-                  # 呼び出しの後も音量は戻さない
-                  - action: media_player.volume_set
-                    continue_on_error: true
-                    target:
-                      entity_id: media_player.kitchen_speaker
-                    data:
-                      volume_level: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) / 100 }}"
+                  # 在宅はこの巡の頭で見ている。呼び出しの後も音量は戻さない
                   - if:
                       - condition: template
                         value_template: "{{ voice }}"
                     then:
-                      - action: tts.speak
+                      - action: script.speak
                         continue_on_error: true
-                        target:
-                          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
                         data:
-                          media_player_entity_id: media_player.kitchen_speaker
+                          speaker: kitchen
+                          volume: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) }}"
                           message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
-                          language: ja
+                          only_when_home: false
                     # アラーム音は 30 秒の電子音で、vaio の git 外 home/config/www/ に置く（作り方は README）
                     else:
+                      - action: media_player.volume_set
+                        continue_on_error: true
+                        target:
+                          entity_id: media_player.kitchen_speaker
+                        data:
+                          volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
                       - action: media_player.play_media
                         continue_on_error: true
                         target:
@@ -285,20 +284,12 @@ automation:
                 - condition: template
                   value_template: "{{ not greeted }}"
               then:
-                - action: media_player.volume_set
+                - action: script.speak
                   continue_on_error: true
-                  target:
-                    entity_id: media_player.kitchen_speaker
                   data:
-                    volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
-                - action: tts.speak
-                  continue_on_error: true
-                  target:
-                    entity_id: tts.googlefan_yi_en_com_google_translate_en_com
-                  data:
-                    media_player_entity_id: media_player.kitchen_speaker
+                    speaker: kitchen
                     message: 今日も一日がんばりましょう
-                    language: ja
+                    only_when_home: false
                 - variables:
                     greeted: true
             # ボタンの後で寝袋に戻る抜け道をふさぐ。見る時刻が打ち切りを過ぎるなら見ない
