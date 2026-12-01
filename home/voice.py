@@ -3,11 +3,14 @@
 say: VOICEVOX で合成して pw-play、並行して pw-record で録音し、core の listen.py（ReazonSpeech）で
 文字に起こす。--expect を付けると、その entity（script.* なら last_triggered、それ以外は state）が
 変わったかも判定する。試験中だけ vaio の出力音量を --volume に上げ、終わったら元に戻す。
-listen: vaio のマイクを ssh 越しに手元の PC（iiyama）の既定の出力（ヘッドホン）へ生で流す。人が耳で確かめる用。
+record: vaio のマイクを録るだけ（手元では鳴らさない）。家のスピーカーが鳴ったかを agent が確かめる用。
+listen: vaio のマイクを ssh 越しに手元の PC（iiyama）のヘッドホンへ生で流す。人が耳で確かめる用。
+既定の出力がヘッドホンでなければ拒む（スピーカーから出すと vaio のマイクに回り込んでハウリングする）。
 文字起こしの前には小さい音を持ち上げる（Google スピーカーの返事は 2m 先でも録音上かなり小さい）。
 
     python3 home/voice.py say "OK Google、、、ただいま" --expect script.tadaima
-    python3 home/voice.py listen --seconds 40 -o <scratchpad>/home.wav   # 別端末で流しながら say する
+    python3 home/voice.py record --seconds 30 -o <scratchpad>/home.wav   # 裏で流しながら鳴らす
+    python3 home/voice.py listen --seconds 40 -o <scratchpad>/home.wav   # 人がヘッドホンで聞く
     python3 home/voice.py transcribe <scratchpad>/home.wav
 """
 
@@ -69,11 +72,48 @@ def say(text: str, speaker: int, seconds: int, volume: float) -> dict:
     return json.loads(ssh("bash -s", stdin=exports(env) + REMOTE).splitlines()[-1])
 
 
+def is_headphones(sink: dict) -> bool:
+    """pactl -f json list sinks の1要素。差し込み口のヘッドホン（active_port）か、Bluetooth・USB のヘッドホン類。"""
+    props = sink.get("properties", {})
+    return ("headphone" in (sink.get("active_port") or "")
+            or props.get("device.form_factor") in ("headphone", "headset", "hands-free")
+            or props.get("device.bus") == "bluetooth")
+
+
+def default_sink() -> dict:
+    name = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, check=True).stdout.strip()
+    sinks = json.loads(subprocess.run(["pactl", "-f", "json", "list", "sinks"],
+                                      capture_output=True, text=True, check=True).stdout)
+    return next(s for s in sinks if s["name"] == name)
+
+
+def mic_stream(seconds: int) -> subprocess.Popen:
+    """vaio のマイクの生の PCM（16kHz・mono・s16le）を ssh 越しに読む。"""
+    return subprocess.Popen(["ssh", CONFIG["ssh_host"],
+                             f"timeout {seconds} pw-record --rate 16000 --channels 1 --format s16 --raw -"],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+
+
+def save_wav(raw: bytes, out: Path):
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "-",
+                    str(out)], input=raw, check=True)
+    print(out.resolve())
+
+
+def record(seconds: int, out: Path):
+    rec = mic_stream(seconds)
+    raw = rec.stdout.read()
+    rec.wait()
+    save_wav(raw, out)
+
+
 def listen(seconds: int, gain: int, out: Path | None):
     """vaio のマイク → ssh → (+gain dB, リミッター) → 手元の PC の pw-play。out があれば素の録音も wav で残す。"""
-    rec = subprocess.Popen(["ssh", CONFIG["ssh_host"],
-                            f"timeout {seconds} pw-record --rate 16000 --channels 1 --format s16 --raw -"],
-                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+    sink = default_sink()
+    if not is_headphones(sink):
+        raise SystemExit(f"既定の出力 {sink.get('description', sink['name'])} はヘッドホンではない。"
+                         "スピーカーで流すと vaio のマイクに回り込んでハウリングする。録るだけなら record を使う")
+    rec = mic_stream(seconds)
     amp = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "-",
                             "-af", f"volume={gain}dB,alimiter=limit=0.5", "-f", "s16le", "-"],
                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -87,9 +127,7 @@ def listen(seconds: int, gain: int, out: Path | None):
     amp.stdin.close()
     play.wait()
     if out:
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "-",
-                        str(out)], input=bytes(raw), check=True)
-        print(out.resolve())
+        save_wav(bytes(raw), out)
 
 
 def transcribe(wav: Path) -> list[str]:
@@ -119,7 +157,10 @@ def main():
     s.add_argument("--volume", type=float, default=1.0, help="試験中の vaio 出力音量")
     s.add_argument("--expect", help="変化を待つ entity（例: script.tadaima）")
     s.add_argument("--wait", type=int, default=10, help="--expect の変化を録音後に待つ秒数")
-    s = sub.add_parser("listen", help="vaio のマイクを手元の PC のヘッドホンで生で聞く")
+    s = sub.add_parser("record", help="vaio のマイクを録るだけ（手元では鳴らさない）")
+    s.add_argument("--seconds", type=int, default=30)
+    s.add_argument("-o", "--output", type=Path, required=True)
+    s = sub.add_parser("listen", help="vaio のマイクを手元の PC のヘッドホンで生で聞く（ヘッドホンでなければ拒む）")
     s.add_argument("--seconds", type=int, default=40)
     s.add_argument("--gain", type=int, default=20, help="持ち上げる dB（リミッターで割れは抑える）")
     s.add_argument("-o", "--output", type=Path, help="素の録音を wav で残す（transcribe に渡せる）")
@@ -127,6 +168,9 @@ def main():
     s.add_argument("wav", type=Path)
     args = p.parse_args()
 
+    if args.command == "record":
+        record(args.seconds, args.output)
+        return
     if args.command == "listen":
         listen(args.seconds, args.gain, args.output)
         return
