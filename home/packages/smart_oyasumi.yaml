@@ -237,9 +237,17 @@ automation:
             value_template: >-
               {{ (area_entities('mein') | select('match', 'light\.') | list + ['light.indirect_light'])
                  | select('is_state', 'on') | list | count > 0 }}
-          - condition: state
-            entity_id: binary_sensor.iiyama_idle
-            state: "off"
+          # go-hass-agent は止まる時に unavailable を送らず、iiyama_idle は変わった時しか届かないので、電源を切っても off が残る。
+          # active_app は動いている間 15 秒ごとに届くので、その last_reported で iiyama が生きているかを見る
+          - condition: and
+            conditions:
+              - condition: state
+                entity_id: binary_sensor.iiyama_idle
+                state: "off"
+              - condition: template
+                value_template: >-
+                  {{ states.sensor.iiyama_active_app is not none
+                     and now() - states.sensor.iiyama_active_app.last_reported < timedelta(minutes=2) }}
           - condition: state
             entity_id: binary_sensor.xiaomi_interactive
             state: "on"
