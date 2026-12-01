@@ -1,0 +1,68 @@
+# Google のスピーカー（Cast）で文を読み上げる窓口。読み上げはこの script を通し、tts.speak を直接呼ばない。
+# 声（TTS の entity）とスピーカーの対応はここだけに書く。
+script:
+  speak:
+    alias: 読み上げ
+    description: Google のスピーカーで文を読み上げる。既定では在宅の時だけ鳴らす
+    # 同じスピーカーに続けて送ると前の読み上げが切れるので、順に流す
+    mode: queued
+    fields:
+      message:
+        description: 読み上げる文
+        example: 就寝まであと30分です
+        required: true
+        selector:
+          text:
+      speaker:
+        description: main（メイン）か kitchen（キッチン・玄関）
+        default: main
+        selector:
+          select:
+            options:
+              - main
+              - kitchen
+      volume:
+        description: 音量（%）。省略すると input_number.quiet_volume（smart_oyasumi.yaml）
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 5
+            unit_of_measurement: "%"
+      only_when_home:
+        description: 在宅（binary_sensor.home_occupied）の時だけ鳴らす
+        default: true
+        selector:
+          boolean:
+    sequence:
+      - variables:
+          players:
+            main: media_player.main_speaker
+            kitchen: media_player.kitchen_speaker
+          player: "{{ players.get(speaker | default('main')) }}"
+      - if:
+          - condition: template
+            value_template: "{{ player is none }}"
+        then:
+          - stop: unknown speaker
+            error: true
+      - if:
+          - condition: template
+            value_template: "{{ only_when_home | default(true) and not is_state('binary_sensor.home_occupied', 'on') }}"
+        then:
+          - stop: 不在
+      # 呼び出しの後も音量は戻さない。Cast の失敗（tts_proxy に届かない等）で呼び出し元を止めない
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: "{{ player }}"
+        data:
+          volume_level: "{{ (volume if volume is defined else states('input_number.quiet_volume')) | float(10) / 100 }}"
+      - action: tts.speak
+        continue_on_error: true
+        target:
+          entity_id: tts.googlefan_yi_en_com_google_translate_en_com
+        data:
+          media_player_entity_id: "{{ player }}"
+          message: "{{ message }}"
+          language: ja
