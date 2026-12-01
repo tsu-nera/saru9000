@@ -28,7 +28,8 @@
 | Tapo で部屋を見回す | `python3 home/camera.py tapo sweep -o <scratchpad>/sweep --lights` → `sheet.jpg` を読む |
 | Google Home に見せている機器・読み直させる | `python3 home/matter_hub.py devices` / `kick` |
 | 声で Google に頼んで結果を見る | `python3 home/voice.py say "OK Google、、、〇〇をオンにして" --expect <entity_id>` |
-| 家の音をヘッドホンで聞く（iiyama 専用） | `python3 home/voice.py listen --seconds 40 -o <scratchpad>/home.wav` |
+| 家の音を録る（agent が確かめる） | `python3 home/voice.py record --seconds 30 -o <scratchpad>/home.wav`（裏で流しながら鳴らす） |
+| 家の音をヘッドホンで聞く（人が確かめる・iiyama 専用） | `python3 home/voice.py listen --seconds 40 -o <scratchpad>/home.wav`（既定の出力がヘッドホンでなければ拒む） |
 | 録った wav を文字起こし | `python3 home/voice.py transcribe <scratchpad>/home.wav` |
 | Google Home アプリを見る・押す | `python3 home/waydroid.py start` → `shot -o <scratchpad>/home.png` → `tap X Y` |
 | Google のスピーカーに読み上げさせる（automation からも `script.speak` を通す） | `python3 home/ha.py call script.speak --data '{"message": "…", "speaker": "kitchen", "only_when_home": false}'`（`speaker` は main / kitchen） |
