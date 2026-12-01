@@ -47,8 +47,9 @@ services:
       TZ: Asia/Tokyo
       HAMH_HOME_ASSISTANT_URL: http://127.0.0.1:8123
       HAMH_HOME_ASSISTANT_ACCESS_TOKEN: ${HAMH_HOME_ASSISTANT_ACCESS_TOKEN}
-      # tailscale0 や docker0 のアドレスを広告すると Google Home が届かない側を掴んで Offline になる
-      HAMH_MDNS_NETWORK_INTERFACE: wlan0
+      # tailscale0 や docker0 のアドレスを広告すると Google Home が届かない側を掴んで Offline になる。
+      # 指定した口が落ちていると広告するアドレスが 0 になり、Google から一切届かない（wlan0 指定で起きた）
+      HAMH_MDNS_NETWORK_INTERFACE: enp4s0
       HAMH_HTTP_AUTH_USERNAME: admin
       HAMH_HTTP_AUTH_PASSWORD: ${HAMH_HTTP_AUTH_PASSWORD}
 
