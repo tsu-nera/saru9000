@@ -22,7 +22,7 @@ PRIVACY = "switch.tapo_c220_privacy"
 RESULT = "input_select.ohayo_bed"
 # privacy mode を切ってから 3 秒では赤外線に切り替わる前で真っ黒、11 秒で写った（2026-11-21）
 SETTLE_AFTER_PRIVACY_OFF = 15
-# 下いっぱいで部屋の北側の床（寝る場所）と、寝袋を立てて置く棚の横が入る。privacy mode で向きが変わるかは未確認なので毎回向け直す
+# 下いっぱいで部屋の北側の床（寝る場所）が入る。privacy mode で向きが変わるかは未確認なので毎回向け直す
 TILT_DOWN_TIMES = 5
 
 PROMPT = """{path} を Read で見て答えてください。
