@@ -128,7 +128,8 @@ automation:
   - id: sleeping_end
     alias: Sleeping End
     description: >-
-      スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームで就寝中を解く。Sleep as Android のアラームの解除でも解く。
+      起床（sensor.activity が awake）で就寝中を解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く
+      （起床時刻より前にボタンで起きるとスマートおはようが off になるので、起床でも解く）。Sleep as Android のアラームの解除でも解く。
       off でアラームが取れない日（unavailable・12 時間より先）は日の出で解く。どれも外れた時のために 12 時にも解く。
     mode: single
     triggers:
@@ -136,6 +137,10 @@ automation:
       - trigger: time
         at: input_datetime.ohayo_time
         id: ohayo
+      - trigger: state
+        entity_id: sensor.activity
+        to: awake
+        id: awake
       - trigger: time
         at: sensor.xiaomi_next_alarm
         id: alarm
@@ -163,7 +168,9 @@ automation:
         value_template: >-
           {%- set alarm = states('sensor.xiaomi_next_alarm') | as_datetime(none) -%}
           {%- set ohayo = is_state('input_boolean.smart_ohayo', 'on') -%}
-          {%- if trigger.id == 'ohayo' -%}
+          {%- if trigger.id == 'awake' -%}
+            true
+          {%- elif trigger.id == 'ohayo' -%}
             {{ ohayo }}
           {%- elif trigger.id == 'alarm' -%}
             {{ not ohayo and state_attr('sensor.xiaomi_next_alarm', 'Package') in ['com.google.android.deskclock', 'com.urbandroid.sleep'] }}
