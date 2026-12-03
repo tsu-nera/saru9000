@@ -32,11 +32,24 @@ template:
       - trigger: event
         event_type: activity_set
         id: manual
+      # 本人の HA ユーザーで呼ばれた service は手の操作として起床にする。機械（agent・core・Matter Hub）が本人の token を使うとここで起きてしまう（home/AGENTS.md）
+      - trigger: event
+        event_type: call_service
+        id: ui
     variables:
       prev: "{{ states('sensor.activity') }}"
       # 朝の窓: 起床時刻の 60 分前から 12:00 まで。夜中にボタンで玄関の照明を点けても起床にしない
       in_morning: >-
         {{ today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=60) <= now() < today_at('12:00') }}
+      # system_log.write はフロントエンドが JS のエラーを記録する時に自分で呼ぶので数えない。
+      # 直前の遷移と同じ context の呼び出しも数えない: 手でおやすみスイッチを押すと、script の中の service も本人の context で呼ばれ、sleeping の直後に awake へ戻ってしまう
+      by_hand: >-
+        {%- set ctx = trigger.event.context if trigger.id == 'ui' else none -%}
+        {%- set last = states.sensor.activity -%}
+        {{ ctx is not none and ctx.user_id is not none
+           and trigger.event.data.get('domain') != 'system_log'
+           and (last is none or ctx.id != last.context.id)
+           and states.person | selectattr('attributes.user_id', 'eq', ctx.user_id) | list | count > 0 }}
       next_state: >-
         {%- if trigger.id in ['oyasumi_switch', 'midnight'] -%}
           sleeping
@@ -44,6 +57,8 @@ template:
           awake
         {%- elif trigger.id == 'manual' -%}
           {{ trigger.event.data.get('state') if trigger.event.data.get('state') in ['sleeping', 'awake'] else prev }}
+        {%- elif trigger.id == 'ui' -%}
+          {{ 'awake' if by_hand else prev }}
         {%- elif prev != 'awake' and in_morning -%}
           awake
         {%- else -%}

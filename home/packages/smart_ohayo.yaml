@@ -142,7 +142,7 @@ automation:
     alias: Ohayo Alarm
     description: >-
       起床時刻にまだ sleeping なら、鳴らす前に script.check_awake でカメラを見て、起きていれば awake にして（source: camera）鳴らさない。
-      起きていなければキッチンでアラーム音を鳴らし、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ。activity.yaml）。
+      起きていなければキッチンでアラーム音を鳴らし、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ・HA の手の操作。activity.yaml）。
       介入の間隔（input_number.ohayo_interval）たっても awake にならなければスマホに1回電話し、間隔の 2 倍で普通に、
       3 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
       状態は書かない。awake で止まった後は ohayo_dismiss がスマートおはようを off にする。途中で手で off にすると ohayo_stop が止める。
@@ -306,7 +306,7 @@ automation:
   - id: ohayo_bed_reminder
     alias: Ohayo Bed Reminder
     description: >-
-      朝に awake になってから（玄関のボタン・おはようスイッチ・カメラ）介入の間隔たったら、script.check_awake で今の様子を見る。
+      朝に awake になってから（玄関のボタン・おはようスイッチ・カメラ・HA の手の操作）介入の間隔たったら、script.check_awake で今の様子を見る。
       asleep なら、キッチンで普通の音量で1回だけ知らせる。状態は変えず、呼び直さない。
     mode: single
     triggers:
@@ -315,13 +315,13 @@ automation:
         to: awake
         for:
           minutes: "{{ states('input_number.ohayo_interval') | int(15) }}"
-    # スマートおはようは起床で off になっているので見ない（source が朝の窓のイベントであることで朝に限る）
+    # スマートおはようは起床で off になっているので見ない（source で朝の窓のイベントに限る。ui だけは時刻を問わないので、夜中に手で操作して awake になった時も見る）
     conditions:
       - condition: state
         entity_id: binary_sensor.home_occupied
         state: "on"
       - condition: template
-        value_template: "{{ state_attr('sensor.activity', 'source') in ['entrance_button', 'ohayo_switch', 'camera'] }}"
+        value_template: "{{ state_attr('sensor.activity', 'source') in ['entrance_button', 'ohayo_switch', 'camera', 'ui'] }}"
     actions:
       - action: script.check_awake
         response_variable: bed
@@ -398,7 +398,7 @@ automation:
   - id: ohayo_dismiss
     alias: Ohayo Dismiss
     description: >-
-      sensor.activity が awake になったら（玄関のボタン・施錠・おはようスイッチ・手で設定）スマートおはようを off にする。
+      sensor.activity が awake になったら（玄関のボタン・施錠・おはようスイッチ・HA の手の操作・手で設定）スマートおはようを off にする。
       正午の保険で awake になった時は、すぐ ohayo_rearm が on に戻すので触らない。
     mode: single
     triggers:

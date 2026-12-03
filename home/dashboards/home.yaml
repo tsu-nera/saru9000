@@ -391,7 +391,7 @@ views:
       content: >-
         {%- set labels = {'sleeping': '就寝中', 'awake': '起床'} %}
         {%- set sources = {'entrance_button': '玄関のボタン', 'door_locked': '施錠', 'ohayo_switch': 'おはようスイッチ',
-          'oyasumi_switch': 'おやすみスイッチ', 'midnight': '0時', 'noon': '正午の保険', 'manual': '手で設定', 'camera': 'カメラ'} %}
+          'oyasumi_switch': 'おやすみスイッチ', 'midnight': '0時', 'noon': '正午の保険', 'manual': '手で設定', 'camera': 'カメラ', 'ui': '手で操作'} %}
         {%- set act = states('sensor.activity') %}
         {%- set src = state_attr('sensor.activity', 'source') %}
         {%- set at = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
