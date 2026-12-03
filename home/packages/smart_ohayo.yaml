@@ -334,6 +334,24 @@ automation:
           speaker: kitchen
           message: 寝袋が広がっています。片付けましょう。
 
+  # 強い呼び出しの音量を残さない。HA を通らない音（Google の返事・タイマー・ルーティン）は残った音量で鳴る。
+  # ohayo_alarm の中で戻すと、施錠で起きた朝（挨拶なし）と手で止めた朝（ohayo_stop）に漏れる
+  - id: ohayo_volume_reset
+    alias: Ohayo Volume Reset
+    description: 起きたら（sensor.activity が awake）キッチンのスピーカーを普通の音量（quiet_volume）に戻す
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.activity
+        to: awake
+    actions:
+      - action: media_player.volume_set
+        continue_on_error: true
+        target:
+          entity_id: media_player.kitchen_speaker
+        data:
+          volume_level: "{{ states('input_number.quiet_volume') | float(20) / 100 }}"
+
   - id: ohayo_stop
     alias: Ohayo Stop
     description: >-
