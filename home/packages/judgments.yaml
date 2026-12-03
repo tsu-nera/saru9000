@@ -34,6 +34,36 @@ template:
             鍵は施錠、person は {{ p }}
             {%- endif %}
 
+      # 本人がまだ起きて活動しているか。照明が点いている・iiyama を操作中・xiaomi の画面が点いている、のどれか。
+      # 照明の範囲は script.lights の all と同じ。
+      # mouse_idle・mouse_screen_lock・bv5200_pro_interactive はほとんど変わらず当てにならない。iiyama_screen_lock は on の意味が未確認。
+      # xiaomi_interactive は夜に Companion App が落とされて止まることがあるので、これだけに頼らない。
+      # go-hass-agent は止まる時に unavailable を送らず、iiyama_idle は変わった時しか届かないので、電源を切っても off が残る。
+      # active_app は動いている間 15 秒ごとに届くので、その last_reported で iiyama が生きているかを見る
+      # （last_reported の更新だけでは計算し直さないが、now() を使うので毎分計算し直す）
+      - name: 起きて活動中
+        unique_id: user_active
+        default_entity_id: binary_sensor.user_active
+        state: >-
+          {%- set lights = (area_entities('mein') | select('match', 'light\.') | list + ['light.indirect_light'])
+                           | select('is_state', 'on') | list %}
+          {%- set app = states.sensor.iiyama_active_app %}
+          {%- set iiyama = is_state('binary_sensor.iiyama_idle', 'off')
+                           and app is not none and now() - app.last_reported < timedelta(minutes=2) %}
+          {{ lights | count > 0 or iiyama or is_state('binary_sensor.xiaomi_interactive', 'on') }}
+        attributes:
+          reason: >-
+            {%- set lights = (area_entities('mein') | select('match', 'light\.') | list + ['light.indirect_light'])
+                             | select('is_state', 'on') | list %}
+            {%- set app = states.sensor.iiyama_active_app %}
+            {%- set iiyama = is_state('binary_sensor.iiyama_idle', 'off')
+                             and app is not none and now() - app.last_reported < timedelta(minutes=2) %}
+            {%- set r = [] %}
+            {%- if lights | count > 0 %}{% set r = r + ['照明が点いている（' ~ lights | join('、') ~ '）'] %}{% endif %}
+            {%- if iiyama %}{% set r = r + ['iiyama を操作中'] %}{% endif %}
+            {%- if is_state('binary_sensor.xiaomi_interactive', 'on') %}{% set r = r + ['xiaomi の画面が点いている'] %}{% endif %}
+            {{- r | join('、') if r else '照明は消え、iiyama は操作されておらず、xiaomi の画面も消えている' }}
+
 input_select:
   # カメラの判定の最新の結果（bed_check.py が書く）。script.check_awake との受け渡し用で、条件には使わない
   ohayo_bed:

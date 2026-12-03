@@ -198,7 +198,7 @@ automation:
     alias: Oyasumi Call
     description: >-
       就寝時刻の 15・30・45 分後に、まだ起きていそうならスマホに電話して寝るよう促す。
-      スマートおやすみが on・段階が「消灯」・在宅で、照明が点いている／iiyama を操作中／xiaomi の画面が点いている、のどれかがある時だけ。
+      スマートおやすみが on・段階が「消灯」・在宅で、起きて活動中（binary_sensor.user_active）の時だけ。
     mode: single
     max_exceeded: silent
     # 3 回/夜 × 1 週間ほど trace を残す（電話の結果は trace の変数 call で見る）
@@ -228,29 +228,10 @@ automation:
       - condition: state
         entity_id: binary_sensor.home_occupied
         state: "on"
-      # mouse_idle・mouse_screen_lock・bv5200_pro_interactive はほとんど変わらず当てにならない。iiyama_screen_lock は on の意味が未確認。
-      # xiaomi_interactive は夜に Companion App が落とされて止まることがあるので、これだけに頼らない
-      - condition: or
-        conditions:
-          # 照明の範囲は script.lights の all と同じ
-          - condition: template
-            value_template: >-
-              {{ (area_entities('mein') | select('match', 'light\.') | list + ['light.indirect_light'])
-                 | select('is_state', 'on') | list | count > 0 }}
-          # go-hass-agent は止まる時に unavailable を送らず、iiyama_idle は変わった時しか届かないので、電源を切っても off が残る。
-          # active_app は動いている間 15 秒ごとに届くので、その last_reported で iiyama が生きているかを見る
-          - condition: and
-            conditions:
-              - condition: state
-                entity_id: binary_sensor.iiyama_idle
-                state: "off"
-              - condition: template
-                value_template: >-
-                  {{ states.sensor.iiyama_active_app is not none
-                     and now() - states.sensor.iiyama_active_app.last_reported < timedelta(minutes=2) }}
-          - condition: state
-            entity_id: binary_sensor.xiaomi_interactive
-            state: "on"
+      # 照明・iiyama・xiaomi の画面のどれかで起きていそうか（judgments.yaml）
+      - condition: state
+        entity_id: binary_sensor.user_active
+        state: "on"
     actions:
       # 結果は次の回をかけるかの判断に使わない（条件だけで決める）。部品の失敗で止めない
       - action: script.phone_call
