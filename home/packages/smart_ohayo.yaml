@@ -315,13 +315,19 @@ automation:
         to: awake
         for:
           minutes: "{{ states('input_number.ohayo_interval') | int(15) }}"
-    # スマートおはようは起床で off になっているので見ない（source で朝の窓のイベントに限る。ui だけは時刻を問わないので、夜中に手で操作して awake になった時も見る）
+    # スマートおはようは起床で off になっているので見ない（source で朝の窓のイベントに限る）。
+    # ui は時刻を問わず awake になるので、awake になった時刻で朝の窓に限る（夜中に手で操作した後の二度寝で鳴らさない）
     conditions:
       - condition: state
         entity_id: binary_sensor.home_occupied
         state: "on"
       - condition: template
-        value_template: "{{ state_attr('sensor.activity', 'source') in ['entrance_button', 'ohayo_switch', 'camera', 'ui'] }}"
+        value_template: >-
+          {%- set src = state_attr('sensor.activity', 'source') -%}
+          {%- set at = state_attr('sensor.activity', 'changed_at') | as_datetime(none) -%}
+          {{ src in ['entrance_button', 'ohayo_switch', 'camera']
+             or (src == 'ui' and at is not none
+                 and today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=60) <= at < today_at('12:00')) }}
     actions:
       - action: script.check_awake
         response_variable: bed
