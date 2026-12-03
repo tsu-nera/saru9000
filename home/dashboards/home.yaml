@@ -301,7 +301,6 @@ views:
   icon: mdi:bed-clock
   type: sections
   max_columns: 3
-  # 上部の badge は本人の代表の状態だけ。badge はテンプレートを使えないので値は英語のまま出る
   badges:
   - type: entity
     entity: sensor.activity
