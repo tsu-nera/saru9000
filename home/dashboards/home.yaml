@@ -301,6 +301,27 @@ views:
   icon: mdi:bed-clock
   type: sections
   max_columns: 3
+  # デバッグ用。badge はテンプレートを使えないので値は英語のまま出る（日本語の説明は「起床の状態」の markdown）
+  badges:
+  - type: entity
+    entity: sensor.activity
+    name: 活動
+    show_name: true
+    state_content:
+    - state
+    - last_changed
+  - type: entity
+    entity: binary_sensor.overslept
+    name: 寝坊
+    show_name: true
+  - type: entity
+    entity: input_boolean.smart_ohayo
+    name: 今朝の目覚まし
+    show_name: true
+  - type: entity
+    entity: input_select.ohayo_bed
+    name: カメラ
+    show_name: true
   sections:
   - type: grid
     cards:
