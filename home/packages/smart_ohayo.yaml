@@ -288,7 +288,7 @@ automation:
               message: 今日も一日がんばりましょう
               only_when_home: false
 
-  # 二度寝の知らせ。カメラは状態を書き換えず、食い違いを1回だけ普通の音量で知らせる（docs/adr/001）
+  # 二度寝の知らせ。カメラの判定で状態は変えず、1回だけ普通の音量で知らせる
   - id: ohayo_bed_reminder
     alias: Ohayo Bed Reminder
     description: >-

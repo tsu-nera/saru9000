@@ -62,7 +62,7 @@ HA の設定や Google 連携を変えたら、入力と観測を組み合わせ
 
 ## 状態と判定
 
-- 層の考え方は `docs/adr/001-state-centered-home-automation.md`。本人の状態（`sensor.activity` など）は領域ごとの1ファイル（`home/packages/activity.yaml`）の trigger-based template で持ち、遷移もそこにだけ書く。automation は状態を読むだけ。手で直すのはイベント（`activity_set`）
+- 本人の状態（`sensor.activity` など）は領域ごとの1ファイル（`home/packages/activity.yaml`）の trigger-based template で持ち、遷移もそこにだけ書く。automation は状態を読むだけ。手で直すのはイベント（`activity_set`）。理由は `docs/adr/001-state-centered-home-automation.md`
 - state・attribute・イベントの値は英語。日本語は表示名・`reason`・description だけで、値と表示の対応はダッシュボードに置く（`oyasumi_stage`・`ohayo_bed` は日本語のまま残っている）
 - 判定（在宅か・起きたか等）は LLM がその場で決めず、`home/packages/judgments.yaml` の entity を名前で呼ぶ。一覧は label `judgment` で引く（`ws config/label_registry/list`、entity の labels）
 - 今の状態は `binary_sensor` / `sensor` で名前は `<対象>_<状態>`、attribute `reason` に根拠。問い合わせは `script.check_<対象>` で `{result, reason}` を返す
