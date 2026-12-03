@@ -373,6 +373,51 @@ views:
       grid_options:
         columns: 6
       name: 強い呼び出しの音量
+  # デバッグ用。sensor.activity の値は英語なので、表示名との対応はここに閉じる
+  - type: grid
+    cards:
+    - type: heading
+      heading: 起床の状態
+      icon: mdi:account-clock
+    - type: markdown
+      content: >-
+        {%- set labels = {'sleeping': '就寝中', 'awake': '起床'} %}
+        {%- set sources = {'entrance_button': '玄関のボタン', 'door_locked': '施錠', 'ohayo_switch': 'おはようスイッチ',
+          'oyasumi_switch': 'おやすみスイッチ', 'midnight': '0時', 'noon': '正午の保険', 'manual': '手で設定'} %}
+        {%- set act = states('sensor.activity') %}
+        {%- set src = state_attr('sensor.activity', 'source') %}
+        {%- set at = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
+        **{{ labels.get(act, act) }}**（{{ sources.get(src, src) }}、{{ (at | as_local).strftime('%m-%d %H:%M') if at else '時刻なし' }}）
+
+        寝坊: **{{ 'はい' if is_state('binary_sensor.overslept', 'on') else 'いいえ' }}** — {{ state_attr('binary_sensor.overslept', 'reason') }}
+      grid_options:
+        columns: full
+    - type: history-graph
+      title: 起床まわり（7日）
+      hours_to_show: 168
+      entities:
+      - entity: sensor.activity
+        name: 活動
+      - entity: binary_sensor.overslept
+        name: 寝坊
+      - entity: binary_sensor.atoms3_entrance_button
+        name: 玄関のボタン
+      - entity: lock.sesame
+        name: 鍵
+      - entity: binary_sensor.home_occupied
+        name: 在宅
+      grid_options:
+        columns: full
+    - type: logbook
+      title: 活動の遷移
+      hours_to_show: 168
+      target:
+        entity_id:
+        - sensor.activity
+        - automation.ohayo_alarm
+        - automation.ohayo_bed_reminder
+      grid_options:
+        columns: full
   - type: grid
     cards:
     - type: heading

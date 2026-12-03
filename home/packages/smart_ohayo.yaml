@@ -1,5 +1,5 @@
 # 目覚まし（smart_oyasumi の朝側）。時刻は HA の起床時刻だけが正本で、スマホのアラームには触らない。
-# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻からキッチンでアラームを鳴らして玄関のボタンで止める（ohayo_alarm）。
+# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻からキッチンでアラームを鳴らし、sensor.activity が awake になったら止める（ohayo_alarm）。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
   smart_ohayo:
@@ -15,7 +15,7 @@ input_datetime:
 
 # 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定（間隔 15・打ち切り 75・強い呼び出しの音量 30）を一度 input_number.set_value で入れる
 input_number:
-  # 電話・強い呼び出しに上げるまでの時間と、ボタンの後に寝袋を見るまでの時間
+  # 電話・強い呼び出しに上げるまでの時間と、起床の後に寝袋を見るまでの時間（ohayo_bed_reminder）。寝坊の境目（binary_sensor.overslept）にも使う
   ohayo_interval:
     name: 介入の間隔
     min: 5
@@ -141,11 +141,10 @@ automation:
   - id: ohayo_alarm
     alias: Ohayo Alarm
     description: >-
-      起床時刻からキッチンでアラーム音を鳴らし、玄関のボタンで止める。介入の間隔（input_number.ohayo_interval）たっても
-      押されなければスマホに1回電話し、間隔の 2 倍で普通に、3 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。
-      打ち切り（ohayo_limit）で止める。
-      ボタンを押した後は間隔をおいて script.check_awake で寝袋を見て、片付いていなければ寝袋に戻ったとみなして強く呼び直す。
-      途中でスマートおはようを off にすると ohayo_stop が止める。
+      起床時刻からキッチンでアラーム音を鳴らし、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ。activity.yaml）。
+      介入の間隔（input_number.ohayo_interval）たっても awake にならなければスマホに1回電話し、間隔の 2 倍で普通に、
+      3 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
+      状態は書かない。途中でスマートおはようを off にすると ohayo_stop が止める。
     mode: single
     max_exceeded: silent
     triggers:
@@ -155,6 +154,15 @@ automation:
       - condition: state
         entity_id: input_boolean.smart_ohayo
         state: "on"
+      - condition: state
+        entity_id: binary_sensor.home_occupied
+        state: "on"
+      # 起床時刻より前にボタンを押した朝は鳴らさない。unknown（作った直後など）は鳴らす側に倒す
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: sensor.activity
+            state: awake
       # 朝に起床時刻を後ろへ変えると同じ朝にもう一度発火するので、12 時間に1回だけ
       - condition: template
         value_template: >-
@@ -166,150 +174,153 @@ automation:
           interval: "{{ states('input_number.ohayo_interval') | int(15) * 60 }}"
           end_at: "{{ as_timestamp(today_at(states('input_datetime.ohayo_time'))) + states('input_number.ohayo_limit') | int(75) * 60 }}"
           phoned: false
-          greeted: false
-          relapsed: false
-      # 1巡 = ボタンまで呼ぶ → 間隔をおいて寝袋を見る。各巡は stop で抜けるか打ち切りに近づくので、無限には回らない
+          blinking: false
+      # 普段は wake_light で最大になっている。消された・wake_light が動かなかった朝の保険。
+      # SwitchBot Cloud の一時的なエラーで止めない
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: light.ceiling
+        data:
+          brightness_pct: 100
+          color_temp_kelvin: 6500
+      # 1回 = 電話するか、鳴らして 30 秒 awake を待つ。毎回の頭で状態・在宅・打ち切りを見る
       - repeat:
           while:
             - condition: template
-              value_template: "{{ true }}"
+              value_template: >-
+                {{ not is_state('sensor.activity', 'awake')
+                   and is_state('binary_sensor.home_occupied', 'on')
+                   and as_timestamp(now()) < end_at }}
           sequence:
             - if:
-                - condition: not
-                  conditions:
-                    - condition: state
-                      entity_id: binary_sensor.home_occupied
-                      state: "on"
-              then:
-                - stop: 不在
-            # 普段は wake_light で最大になっている。消された・wake_light が動かなかった朝と、寝袋に戻った時の保険。
-            # SwitchBot Cloud の一時的なエラーで止めない
-            - action: light.turn_on
-              continue_on_error: true
-              target:
-                entity_id: light.ceiling
-              data:
-                brightness_pct: 100
-                color_temp_kelvin: 6500
-            - variables:
-                pressed: false
-                blinking: false
-            # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る（音量も毎回入れ直す）
-            - repeat:
-                sequence:
-                  # 電話は1回だけ。終わるまで返らないので、キッチンの声と重ならない。電話の失敗で止めない
-                  - if:
-                      - condition: template
-                        value_template: "{{ not phoned and as_timestamp(now()) >= wake + interval }}"
-                    then:
-                      - action: script.phone_call
-                        continue_on_error: true
-                        data:
-                          text: "{{ states('input_text.call_name') }}さん、おはようございます。"
-                      - variables:
-                          phoned: true
-                  - variables:
-                      strong: "{{ relapsed or as_timestamp(now()) >= wake + interval * 3 }}"
-                      voice: "{{ strong or as_timestamp(now()) >= wake + interval * 2 }}"
-                  # 強く呼ぶ間は天井を点滅させ続ける。待たずに次へ進むので、キッチンの声と並行して動く
-                  - if:
-                      - condition: template
-                        value_template: "{{ strong and not blinking }}"
-                    then:
-                      - action: script.turn_on
-                        target:
-                          entity_id: script.ceiling_blink
-                      - variables:
-                          blinking: true
-                  # 在宅はこの巡の頭で見ている。呼び出しの後も音量は戻さない
-                  - if:
-                      - condition: template
-                        value_template: "{{ voice }}"
-                    then:
-                      - action: script.speak
-                        continue_on_error: true
-                        data:
-                          speaker: kitchen
-                          volume: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) }}"
-                          message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
-                          only_when_home: false
-                    # アラーム音は 30 秒の電子音で、vaio の git 外 home/config/www/ に置く（作り方は README）
-                    else:
-                      - action: media_player.volume_set
-                        continue_on_error: true
-                        target:
-                          entity_id: media_player.kitchen_speaker
-                        data:
-                          volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
-                      - action: media_player.play_media
-                        continue_on_error: true
-                        target:
-                          entity_id: media_player.kitchen_speaker
-                        data:
-                          media_content_id: /local/ohayo_alarm.mp3
-                          media_content_type: music
-                  # 前を通るだけの人感でなく、押さないと止まらないボタンで止める。押すと玄関の間接照明も切り替わる（ESPHome 側）
-                  - wait_for_trigger:
-                      - trigger: state
-                        entity_id: binary_sensor.atoms3_entrance_button
-                        from: "off"
-                        to: "on"
-                    timeout: "00:00:30"
-                  - variables:
-                      pressed: "{{ wait.trigger is not none }}"
-                until:
-                  - condition: template
-                    value_template: "{{ pressed or as_timestamp(now()) >= end_at }}"
-            # 点滅を止めると消えたままのことがあるので、最大に点け直す
-            - if:
+                # 電話は1回だけ。終わるまで返らないので、キッチンの声と重ならない。電話の失敗で止めない
                 - condition: template
-                  value_template: "{{ blinking }}"
+                  value_template: "{{ not phoned and as_timestamp(now()) >= wake + interval }}"
               then:
-                - action: script.turn_off
-                  target:
-                    entity_id: script.ceiling_blink
-                - action: light.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: light.ceiling
-                  data:
-                    brightness_pct: 100
-                    color_temp_kelvin: 6500
-            - if:
-                - condition: template
-                  value_template: "{{ not pressed }}"
-              then:
-                - stop: 打ち切り
-            - if:
-                - condition: template
-                  value_template: "{{ not greeted }}"
-              then:
-                - action: script.speak
+                - action: script.phone_call
                   continue_on_error: true
                   data:
-                    speaker: kitchen
-                    message: 今日も一日がんばりましょう
-                    only_when_home: false
+                    text: "{{ states('input_text.call_name') }}さん、おはようございます。"
                 - variables:
-                    greeted: true
-            # ボタンの後で寝袋に戻る抜け道をふさぐ。見る時刻が打ち切りを過ぎるなら見ない
-            - if:
-                - condition: template
-                  value_template: "{{ as_timestamp(now()) + interval >= end_at }}"
-              then:
-                - stop: 起きた
-            - delay:
-                seconds: "{{ interval }}"
-            - action: script.check_awake
-              response_variable: bed
-            # 起きたのはボタンで分かっているので、判定の失敗では呼び直さない（起きて動いている間に誤って鳴らさない）
-            - if:
-                - condition: template
-                  value_template: "{{ bed.result != '片付けていない' }}"
-              then:
-                - stop: 片付けた・判定の失敗
-            - variables:
-                relapsed: true
+                    phoned: true
+              else:
+                - variables:
+                    strong: "{{ as_timestamp(now()) >= wake + interval * 3 }}"
+                    voice: "{{ strong or as_timestamp(now()) >= wake + interval * 2 }}"
+                # 強く呼ぶ間は天井を点滅させ続ける。待たずに次へ進むので、キッチンの声と並行して動く
+                - if:
+                    - condition: template
+                      value_template: "{{ strong and not blinking }}"
+                  then:
+                    - action: script.turn_on
+                      target:
+                        entity_id: script.ceiling_blink
+                    - variables:
+                        blinking: true
+                # Cast は繰り返し再生できないので送り直す。声やアプリで止めても次の回でまた鳴る（音量も毎回入れ直す）
+                - if:
+                    - condition: template
+                      value_template: "{{ voice }}"
+                  then:
+                    - action: script.speak
+                      continue_on_error: true
+                      data:
+                        speaker: kitchen
+                        volume: "{{ states('input_number.ohayo_strong_volume' if strong else 'input_number.quiet_volume') | float(10) }}"
+                        message: "{{ '起きろ！なにやってんだ！' if strong else '起きてますか？玄関にきてください。' }}"
+                        only_when_home: false
+                  # アラーム音は 30 秒の電子音で、vaio の git 外 home/config/www/ に置く（作り方は README）
+                  else:
+                    - action: media_player.volume_set
+                      continue_on_error: true
+                      target:
+                        entity_id: media_player.kitchen_speaker
+                      data:
+                        volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
+                    - action: media_player.play_media
+                      continue_on_error: true
+                      target:
+                        entity_id: media_player.kitchen_speaker
+                      data:
+                        media_content_id: /local/ohayo_alarm.mp3
+                        media_content_type: music
+                - wait_for_trigger:
+                    - trigger: state
+                      entity_id: sensor.activity
+                      to: awake
+                  timeout: "00:00:30"
+      # 点滅を止めると消えたままのことがあるので、最大に点け直す
+      - if:
+          - condition: template
+            value_template: "{{ blinking }}"
+        then:
+          - action: script.turn_off
+            target:
+              entity_id: script.ceiling_blink
+          - action: light.turn_on
+            continue_on_error: true
+            target:
+              entity_id: light.ceiling
+            data:
+              brightness_pct: 100
+              color_temp_kelvin: 6500
+      - if:
+          - condition: not
+            conditions:
+              - condition: state
+                entity_id: sensor.activity
+                state: awake
+        then:
+          - stop: 打ち切り・不在
+      # 施錠で起きた（もう家にいない）朝は言わない
+      - if:
+          - condition: state
+            entity_id: binary_sensor.home_occupied
+            state: "on"
+          - condition: template
+            value_template: "{{ state_attr('sensor.activity', 'source') != 'door_locked' }}"
+        then:
+          - action: script.speak
+            continue_on_error: true
+            data:
+              speaker: kitchen
+              message: 今日も一日がんばりましょう
+              only_when_home: false
+
+  # 二度寝の知らせ。カメラは状態を書き換えず、食い違いを1回だけ普通の音量で知らせる（docs/adr/001）
+  - id: ohayo_bed_reminder
+    alias: Ohayo Bed Reminder
+    description: >-
+      朝にボタンかおはようスイッチで awake になってから介入の間隔たったら、script.check_awake で寝袋を見る。
+      床に広がっていれば、キッチンで普通の音量で1回だけ知らせる。状態は変えず、呼び直さない。
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.activity
+        to: awake
+        for:
+          minutes: "{{ states('input_number.ohayo_interval') | int(15) }}"
+    conditions:
+      - condition: state
+        entity_id: input_boolean.smart_ohayo
+        state: "on"
+      - condition: state
+        entity_id: binary_sensor.home_occupied
+        state: "on"
+      - condition: template
+        value_template: "{{ state_attr('sensor.activity', 'source') in ['entrance_button', 'ohayo_switch'] }}"
+    actions:
+      - action: script.check_awake
+        response_variable: bed
+      # 判定の失敗では知らせない（起きて動いている間に誤って鳴らさない）
+      - condition: template
+        value_template: "{{ bed.result == '片付けていない' }}"
+      - action: script.speak
+        continue_on_error: true
+        data:
+          speaker: kitchen
+          message: 寝袋が広がっています。片付けましょう。
 
   - id: ohayo_stop
     alias: Ohayo Stop
