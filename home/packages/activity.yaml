@@ -1,5 +1,5 @@
 # 本人の活動の状態（docs/adr/001）。遷移とそれを起こすイベントはここにだけ書き、他のファイルは読むだけにする。
-# trigger-based template なので service からは書けない。手で直す時はイベント activity_set を発火する:
+# trigger-based template なので service からは書けない。手で直す時と、判定（script.check_awake）の結果で遷移させる時はイベント activity_set を発火する:
 #   python3 home/ha.py ws fire_event '{"event_type": "activity_set", "event_data": {"state": "sleeping", "source": "manual"}}'
 # 値・source は英語。表示の日本語はダッシュボード側で対応付ける。
 template:

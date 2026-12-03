@@ -63,9 +63,9 @@ HA の設定や Google 連携を変えたら、入力と観測を組み合わせ
 ## 状態と判定
 
 - 本人の状態（`sensor.activity` など）は領域ごとの1ファイル（`home/packages/activity.yaml`）の trigger-based template で持ち、遷移もそこにだけ書く。automation は状態を読むだけ。手で直すのはイベント（`activity_set`）。理由は `docs/adr/001-state-centered-home-automation.md`
-- state・attribute・イベントの値は英語。日本語は表示名・`reason`・description だけで、値と表示の対応はダッシュボードに置く（`oyasumi_stage`・`ohayo_bed` は日本語のまま残っている）
+- state・attribute・イベントの値は英語。日本語は表示名・`reason`・description だけで、値と表示の対応はダッシュボードに置く（`oyasumi_stage` は日本語のまま残っている）
 - 判定（在宅か・起きたか等）は LLM がその場で決めず、`home/packages/judgments.yaml` の entity を名前で呼ぶ。一覧は label `judgment` で引く（`ws config/label_registry/list`、entity の labels）
-- 今の状態は `binary_sensor` / `sensor` で名前は `<対象>_<状態>`、attribute `reason` に根拠。問い合わせは `script.check_<対象>` で `{result, reason}` を返す
+- 今の状態は `binary_sensor` / `sensor` で名前は `<対象>_<状態>`、attribute `reason` に根拠。問い合わせは `script.check_<対象>` で `{result, reason}` を返す。判定は本人の状態（`sensor.activity`）を見ず今の様子だけを答え、結果で状態を変えるかは呼ぶ側が決める
 - 中身（YAML の式・Python）を変えても entity ID は変えない。重くなった判定やテストが要る判定は Python に移し（`bed_check.py` のように）、結果を同じ entity に書く
 - 判定の entity を足したら label `judgment` を付ける（labels は置き換えなので既存の label も渡す）
 

@@ -75,34 +75,35 @@ template:
             {%- endif %}
 
 input_select:
-  # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
+  # カメラの判定の最新の結果（bed_check.py が書く）。script.check_awake との受け渡し用で、条件には使わない
   ohayo_bed:
-    name: 寝袋の片付け
+    name: 寝袋の判定
     options:
-      - 未判定
-      - 判定中
-      - 片付けた
-      - 片付けていない
-      - 失敗
+      - idle
+      - checking
+      - awake
+      - asleep
+      - failed
 
 # HA コンテナから vaio ホストの bed_check.sh を呼ぶ。鍵は authorized_keys の command= で bed_check.sh に固定（README）
 shell_command:
   bed_check: ssh -i /config/.ssh/ha_bed_check -o UserKnownHostsFile=/config/.ssh/known_hosts -o BatchMode=yes tsu-nera@127.0.0.1 run
 
 script:
-  # 起きたかの判定の道具。どの automation からも response_variable で結果を受け取れる
+  # 「今、起きているか」の判定。sensor.activity（今朝起床したか）は見ず、今の様子だけを答える。
+  # 結果をどう使うか（起床にする・知らせる）は呼ぶ側が決める。どの automation からも response_variable で受け取れる
   check_awake:
     alias: 起きたか確かめる
     description: >-
-      カメラで丸めた寝袋が片付いているかを判定し（約 40 秒、その間 privacy mode が切れる）、
-      result に 片付けた・片付けていない・失敗 を、reason にその根拠を返す。
+      カメラで床に寝袋が広がっていないか・人が横になっていないかを判定し（約 40 秒、その間 privacy mode が切れる）、
+      result に awake・asleep・unknown を、reason にその根拠を返す。
     mode: queued
     sequence:
       - action: input_select.select_option
         target:
           entity_id: input_select.ohayo_bed
         data:
-          option: 判定中
+          option: checking
       - action: shell_command.bed_check
         continue_on_error: true
         response_variable: bed_check
@@ -112,12 +113,12 @@ script:
       - wait_for_trigger:
           - trigger: state
             entity_id: input_select.ohayo_bed
-            from: 判定中
+            from: checking
         timeout: "00:03:00"
       - if:
           - condition: state
             entity_id: input_select.ohayo_bed
-            state: 判定中
+            state: checking
         then:
           - variables:
               timed_out: true
@@ -125,13 +126,13 @@ script:
             target:
               entity_id: input_select.ohayo_bed
             data:
-              option: 失敗
+              option: failed
       - variables:
           out:
-            result: "{{ states('input_select.ohayo_bed') }}"
+            result: "{{ states('input_select.ohayo_bed') if states('input_select.ohayo_bed') in ['awake', 'asleep'] else 'unknown' }}"
             reason: >-
-              {%- if states('input_select.ohayo_bed') in ['片付けた', '片付けていない'] -%}
-              カメラで寝袋を判定
+              {%- if states('input_select.ohayo_bed') in ['awake', 'asleep'] -%}
+              カメラで寝袋と人を判定
               {%- elif timed_out -%}
               3分以内に結果が来なかった
               {%- else -%}

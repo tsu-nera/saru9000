@@ -1,6 +1,6 @@
-"""起床の判定: Tapo C220 で1枚撮り、床に寝袋が広がっていないか（片付けたか）を claude -p に答えさせて HA の input_select.ohayo_bed に書く。
+"""起床の判定: Tapo C220 で1枚撮り、床に寝袋が広がっていないか・人が横になっていないかを claude -p に答えさせて HA の input_select.ohayo_bed に書く。
 
-script.check_awake（packages/judgments.yaml）が bed_check.sh 経由で vaio 上で呼ぶ（起床の後に寝袋を見る ohayo_bed_reminder が呼ぶ）。
+script.check_awake（packages/judgments.yaml）が bed_check.sh 経由で vaio 上で呼ぶ（目覚ましの前の ohayo_alarm と、起床の後の ohayo_bed_reminder が呼ぶ）。
 撮る間だけ privacy mode を切り、画像は判定後に消す（残すのは判定結果だけ）。
 
     python3 home/bed_check.py [--keep IMAGE]   # --keep は手で確かめる時だけ。画像を残す
@@ -80,11 +80,11 @@ def main():
         if args.keep:
             shutil.copy(image, args.keep)
         answer = judge(image)
-        option = "片付けた" if answer == "yes" else "片付けていない"
-    # どの失敗でも HA には「失敗」を返す（声をかける側に倒す）。ha.py・camera.py は SystemExit で失敗を投げる
+        option = "awake" if answer == "yes" else "asleep"
+    # どの失敗でも HA には failed を返す（呼ぶ側は awake と扱わない）。ha.py・camera.py は SystemExit で失敗を投げる
     except (Exception, SystemExit) as e:  # noqa: BLE001
         print(json.dumps({"error": str(e)}, ensure_ascii=False))
-        option = "失敗"
+        option = "failed"
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     call("input_select.select_option", [RESULT], {"option": option})

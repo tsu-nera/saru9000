@@ -141,7 +141,8 @@ automation:
   - id: ohayo_alarm
     alias: Ohayo Alarm
     description: >-
-      起床時刻からキッチンでアラーム音を鳴らし、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ。activity.yaml）。
+      起床時刻にまだ sleeping なら、鳴らす前に script.check_awake でカメラを見て、起きていれば awake にして（source: camera）鳴らさない。
+      起きていなければキッチンでアラーム音を鳴らし、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ。activity.yaml）。
       介入の間隔（input_number.ohayo_interval）たっても awake にならなければスマホに1回電話し、間隔の 2 倍で普通に、
       3 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
       状態は書かない。awake で止まった後は ohayo_dismiss がスマートおはようを off にする。途中で手で off にすると ohayo_stop が止める。
@@ -169,6 +170,19 @@ automation:
           {% set last = state_attr(this.entity_id, 'last_triggered') %}
           {{ last is none or now() - last > timedelta(hours=12) }}
     actions:
+      # ボタンを押さずに自然に起きた朝は鳴らさない。判定の失敗（unknown）は鳴らす側に倒す（約 40 秒遅れる）
+      - action: script.check_awake
+        response_variable: bed
+      - if:
+          - condition: template
+            value_template: "{{ bed.result == 'awake' }}"
+        then:
+          # 状態を書くのは activity.yaml だけなので、イベントで遷移させる
+          - event: activity_set
+            event_data:
+              state: awake
+              source: camera
+          - stop: カメラで起床
       - variables:
           wake: "{{ as_timestamp(today_at(states('input_datetime.ohayo_time'))) }}"
           interval: "{{ states('input_number.ohayo_interval') | int(15) * 60 }}"
@@ -292,8 +306,8 @@ automation:
   - id: ohayo_bed_reminder
     alias: Ohayo Bed Reminder
     description: >-
-      朝にボタンかおはようスイッチで awake になってから介入の間隔たったら、script.check_awake で寝袋を見る。
-      床に広がっていれば、キッチンで普通の音量で1回だけ知らせる。状態は変えず、呼び直さない。
+      朝に awake になってから（玄関のボタン・おはようスイッチ・カメラ）介入の間隔たったら、script.check_awake で今の様子を見る。
+      asleep なら、キッチンで普通の音量で1回だけ知らせる。状態は変えず、呼び直さない。
     mode: single
     triggers:
       - trigger: state
@@ -307,13 +321,13 @@ automation:
         entity_id: binary_sensor.home_occupied
         state: "on"
       - condition: template
-        value_template: "{{ state_attr('sensor.activity', 'source') in ['entrance_button', 'ohayo_switch'] }}"
+        value_template: "{{ state_attr('sensor.activity', 'source') in ['entrance_button', 'ohayo_switch', 'camera'] }}"
     actions:
       - action: script.check_awake
         response_variable: bed
       # 判定の失敗では知らせない（起きて動いている間に誤って鳴らさない）
       - condition: template
-        value_template: "{{ bed.result == '片付けていない' }}"
+        value_template: "{{ bed.result == 'asleep' }}"
       - action: script.speak
         continue_on_error: true
         data:
