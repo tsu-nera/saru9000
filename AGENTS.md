@@ -2,6 +2,7 @@
 
 - 家の機器（照明・カメラ・エアコン等）の確認・操作は Home Assistant 経由。手順とコマンドは `home/AGENTS.md`
 - 機器の正本は HA。HA に載らない補足（台帳・機器ごとの詳細・物件）は非公開の `~/repo/agent-private/home/`。機器を設置・HA に組み込んだら同じ作業の中でそこを書き足す（repo は public なので家の情報を tracked ファイルに書かない）
+- merge しても vaio には反映されない（反映は `home/deploy.py`・`agent/deploy.sh`）。そのため create-issue の autopilot 判定では、vaio での確認を「## 検証」に分ければ「検証がローカルで閉じる」とみなす
 - ディレクトリで作業する前に、そこの `AGENTS.md` を読む（`home/`・`agent/core/`・`agent/web/`）
 
 ## 文書の置き場所
