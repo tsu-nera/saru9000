@@ -396,8 +396,6 @@ views:
         {%- set src = state_attr('sensor.activity', 'source') %}
         {%- set at = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
         **{{ labels.get(act, act) }}**（{{ sources.get(src, src) }}、{{ (at | as_local).strftime('%m-%d %H:%M') if at else '時刻なし' }}）
-
-        寝坊: **{{ 'はい' if is_state('binary_sensor.overslept', 'on') else 'いいえ' }}** — {{ state_attr('binary_sensor.overslept', 'reason') }}
       grid_options:
         columns: full
     - type: history-graph
@@ -406,8 +404,6 @@ views:
       entities:
       - entity: sensor.activity
         name: 活動
-      - entity: binary_sensor.overslept
-        name: 寝坊
       - entity: binary_sensor.atoms3_entrance_button
         name: 玄関のボタン
       - entity: lock.sesame

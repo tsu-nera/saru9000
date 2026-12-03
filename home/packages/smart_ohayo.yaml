@@ -15,7 +15,7 @@ input_datetime:
 
 # 本人が UI で変える。initial を書くと再起動のたびに戻るので書かない。作った直後は min なので、既定（間隔 15・打ち切り 75・強い呼び出しの音量 30）を一度 input_number.set_value で入れる
 input_number:
-  # 電話・強い呼び出しに上げるまでの時間と、起床の後に寝袋を見るまでの時間（ohayo_bed_reminder）。寝坊の境目（binary_sensor.overslept）にも使う
+  # 電話・強い呼び出しに上げるまでの時間と、起床の後に寝袋を見るまでの時間（ohayo_bed_reminder）
   ohayo_interval:
     name: 介入の間隔
     min: 5
