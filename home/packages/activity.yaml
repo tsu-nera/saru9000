@@ -1,0 +1,68 @@
+# 本人の活動の状態（docs/adr/001）。遷移とそれを起こすイベントはここにだけ書き、他のファイルは読むだけにする。
+# trigger-based template なので service からは書けない。手で直す時はイベント activity_set を発火する:
+#   python3 home/ha.py ws fire_event '{"event_type": "activity_set", "event_data": {"state": "sleeping", "source": "manual"}}'
+# 値・source は英語。表示の日本語はダッシュボード側で対応付ける。
+template:
+  - triggers:
+      - trigger: state
+        entity_id: script.oyasumi_switch
+        to: "on"
+        id: oyasumi_switch
+      - trigger: time
+        at: "00:00:00"
+        id: midnight
+      - trigger: state
+        entity_id: binary_sensor.atoms3_entrance_button
+        from: "off"
+        to: "on"
+        id: entrance_button
+      # 内側から施錠して寝た夜に起床にしないよう、施錠も朝の窓の中だけ数える
+      - trigger: state
+        entity_id: lock.sesame
+        to: locked
+        id: door_locked
+      - trigger: state
+        entity_id: script.ohayo_switch
+        to: "on"
+        id: ohayo_switch
+      # 起床のイベントを取りこぼした日の保険
+      - trigger: time
+        at: "12:00:00"
+        id: noon
+      - trigger: event
+        event_type: activity_set
+        id: manual
+    variables:
+      prev: "{{ states('sensor.activity') }}"
+      # 朝の窓: 起床時刻の 60 分前から 12:00 まで。夜中にボタンで玄関の照明を点けても起床にしない
+      in_morning: >-
+        {{ today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=60) <= now() < today_at('12:00') }}
+      next_state: >-
+        {%- if trigger.id in ['oyasumi_switch', 'midnight'] -%}
+          sleeping
+        {%- elif trigger.id == 'noon' -%}
+          awake
+        {%- elif trigger.id == 'manual' -%}
+          {{ trigger.event.data.get('state') if trigger.event.data.get('state') in ['sleeping', 'awake'] else prev }}
+        {%- elif prev != 'awake' and in_morning -%}
+          awake
+        {%- else -%}
+          {{ prev }}
+        {%- endif -%}
+      changed: "{{ next_state != prev }}"
+    sensor:
+      - name: 本人の活動
+        unique_id: activity
+        default_entity_id: sensor.activity
+        icon: mdi:sleep
+        state: "{{ next_state }}"
+        attributes:
+          # 状態を変えたイベント。変わらなかった trigger では前の値を残す
+          source: >-
+            {%- if changed -%}
+              {{ trigger.event.data.get('source', 'manual') if trigger.id == 'manual' else trigger.id }}
+            {%- else -%}
+              {{ state_attr('sensor.activity', 'source') }}
+            {%- endif -%}
+          # last_changed は HA の再起動で変わるので、遷移の時刻を別に持つ
+          changed_at: "{{ now().isoformat() if changed else state_attr('sensor.activity', 'changed_at') }}"

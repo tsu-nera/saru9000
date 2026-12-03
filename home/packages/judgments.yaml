@@ -34,6 +34,46 @@ template:
             鍵は施錠、person は {{ p }}
             {%- endif %}
 
+      # 寝坊。起床時刻 + 介入の間隔（電話をかけ始める時刻）を過ぎても sleeping か、今朝の起床がそれより後なら on。
+      # 起床は sensor.activity（activity.yaml）の遷移だけで決め、カメラは見ない
+      - name: 寝坊
+        unique_id: overslept
+        default_entity_id: binary_sensor.overslept
+        icon: mdi:alarm-snooze
+        state: >-
+          {% set limit = today_at(states('input_datetime.ohayo_time')) + timedelta(minutes=states('input_number.ohayo_interval') | int(15)) %}
+          {% set woke = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
+          {% if is_state('sensor.activity', 'awake') and woke is not none and woke >= today_at('00:00') %}
+            {{ woke > limit }}
+          {% else %}
+            {{ is_state('sensor.activity', 'sleeping') and now() > limit }}
+          {% endif %}
+        attributes:
+          woke_at: >-
+            {% set woke = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
+            {{ woke.isoformat() if is_state('sensor.activity', 'awake') and woke is not none and woke >= today_at('00:00') else none }}
+          delay_min: >-
+            {% set wake = today_at(states('input_datetime.ohayo_time')) %}
+            {% set woke = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
+            {% if is_state('sensor.activity', 'awake') and woke is not none and woke >= today_at('00:00') %}
+              {{ ((woke - wake).total_seconds() / 60) | round(0) | int }}
+            {% elif is_state('sensor.activity', 'sleeping') and now() > wake %}
+              {{ ((now() - wake).total_seconds() / 60) | round(0) | int }}
+            {% else %}
+              {{ none }}
+            {% endif %}
+          reason: >-
+            {%- set wake = today_at(states('input_datetime.ohayo_time')) %}
+            {%- set woke = state_attr('sensor.activity', 'changed_at') | as_datetime(none) %}
+            {%- set act = states('sensor.activity') %}
+            {%- if act == 'awake' and woke is not none and woke >= today_at('00:00') -%}
+            起床時刻 {{ wake.strftime('%H:%M') }}、起床 {{ (woke | as_local).strftime('%H:%M') }}（{{ state_attr('sensor.activity', 'source') }}）
+            {%- elif act == 'sleeping' -%}
+            起床時刻 {{ wake.strftime('%H:%M') }}、まだ sleeping
+            {%- else -%}
+            今日の起床の遷移なし（sensor.activity は {{ act }}）
+            {%- endif %}
+
 input_select:
   # 起床の判定の最新の結果（bed_check.py が書く）。記録と script.check_awake の受け渡し用で、条件には使わない
   ohayo_bed:
