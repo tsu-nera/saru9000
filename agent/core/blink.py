@@ -4,77 +4,39 @@ HA's switchbot_cloud integration sleeps 5 s after every light command, so a
 beat-long blink cannot go through HA. Each beat is sent without waiting for the
 reply (about 0.4 s). Calls are capped at 10000 a day per account, and HA and
 Adaptive Lighting use the same account: one dance is a few hundred calls.
-Stdlib only, like session.py; the keys come from the repo's .env via home/ha.py.
+The API client and the keys (the repo's .env) are home/switchbot.py's.
 """
 
 import asyncio
-import base64
-import hashlib
-import hmac
-import json
 import logging
-import sys
-import time
-import urllib.request
-import uuid
-from pathlib import Path
 
-log = logging.getLogger("switchbot")
+import homelib
 
-API = "https://api.switch-bot.com/v1.1"
+log = logging.getLogger("blink")
+
 TIMEOUT = 5
-HA_DIR = str(Path(__file__).resolve().parents[2] / "home")
 BULB_TYPE = "Color Bulb"
 # ミクの色に、点滅で違いが目立つ黄を足す。The API takes "R:G:B".
 COLORS = ("57:197:187", "255:40:150", "255:210:0")
 
 
 def keys():
-    if HA_DIR not in sys.path:
-        sys.path.insert(0, HA_DIR)
-    import ha
-
-    try:
-        return ha.secret("SWITCHBOT_TOKEN"), ha.secret("SWITCHBOT_SECRET")
-    except SystemExit as e:
-        raise RuntimeError(f"switchbot is not configured: {e}") from e
+    return homelib.call("switchbot", "switchbot", "load_keys")
 
 
-def headers(token, secret):
-    t, nonce = str(int(time.time() * 1000)), uuid.uuid4().hex
-    sign = hmac.new(secret.encode(), f"{token}{t}{nonce}".encode(), hashlib.sha256).digest()
-    return {
-        "Authorization": token,
-        "sign": base64.b64encode(sign).decode(),
-        "t": t,
-        "nonce": nonce,
-        "Content-Type": "application/json",
-    }
-
-
-def call(keys, method, path, body=None):
-    request = urllib.request.Request(
-        f"{API}{path}",
-        method=method,
-        headers=headers(*keys),
-        data=None if body is None else json.dumps(body).encode(),
-    )
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as r:
-        reply = json.loads(r.read())
-    if reply.get("statusCode") != 100:
-        raise RuntimeError(f"{path}: {reply}")
-    return reply["body"]
+def request(keys, method, path, body=None):
+    return homelib.call("switchbot", "switchbot", "request", method, path, body, keys=keys, timeout=TIMEOUT)
 
 
 def bulbs(keys):
     """The ids of every Color Bulb on the account (no ids in the repo: it is public)."""
-    devices = call(keys, "GET", "/devices")["deviceList"]
+    devices = request(keys, "GET", "/devices")["deviceList"]
     return [d["deviceId"] for d in devices if d["deviceType"] == BULB_TYPE]
 
 
 def command(keys, device_id, name, parameter="default"):
     body = {"command": name, "parameter": parameter, "commandType": "command"}
-    call(keys, "POST", f"/devices/{device_id}/commands", body)
+    request(keys, "POST", f"/devices/{device_id}/commands", body)
 
 
 def beat_commands(i):
