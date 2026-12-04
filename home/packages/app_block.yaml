@@ -110,22 +110,29 @@ automation:
   - id: app_block_command
     alias: App Block Command
     description: >-
-      段階が「消灯」か「完了」になったら止め、「消灯」から「延長」で戻すよう Tasker に指示する。
+      本人の状態（sensor.activity）が消灯（bedtime）か「おやすみ」で sleeping になったら止め、消灯から延長で awake に戻ったら戻すよう Tasker に指示する。
+      0:00 で sleeping になっただけでは止めない。
     mode: queued
     triggers:
-      # 「おやすみ」を就寝時刻より先に言うと「消灯」は来ないので「完了」でも止める
       - trigger: state
-        entity_id: input_select.oyasumi_stage
-        to:
-          - 消灯
-          - 完了
+        entity_id: sensor.activity
+        to: bedtime
         id: block
-      # 延長後の「消灯」で再び止まる。止めて数分なので解除時刻を待たずに戻す
+      # 「おやすみ」を就寝時刻より先に言うと bedtime は来ないので、おやすみでも止める。0:00 の後に言った夜は sleeping のまま source だけ変わる
       - trigger: state
-        entity_id: input_select.oyasumi_stage
-        from: 消灯
-        to: 延長
+        entity_id: sensor.activity
+        attribute: source
+        to: oyasumi_switch
+        id: block
+      # 延長後の消灯で再び止まる。止めて数分なので解除時刻を待たずに戻す
+      - trigger: state
+        entity_id: sensor.activity
+        from: bedtime
+        to: awake
         id: unblock
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.id == 'block' or state_attr('sensor.activity', 'source') == 'oyasumi_snooze' }}"
     actions:
       - action: script.turn_on
         target:

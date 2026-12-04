@@ -405,7 +405,7 @@ automation:
     alias: Ohayo Dismiss
     description: >-
       sensor.activity が awake になったら（玄関のボタン・施錠・おはようスイッチ・HA の手の操作・手で設定）スマートおはようを off にする。
-      正午の保険で awake になった時は、すぐ ohayo_rearm が on に戻すので触らない。
+      正午の保険で awake になった時は、すぐ ohayo_rearm が on に戻すので触らない。前の晩の就寝の延長で awake に戻った時も触らない。
     mode: single
     triggers:
       - trigger: state
@@ -416,7 +416,7 @@ automation:
         entity_id: input_boolean.smart_ohayo
         state: "on"
       - condition: template
-        value_template: "{{ state_attr('sensor.activity', 'source') != 'noon' }}"
+        value_template: "{{ state_attr('sensor.activity', 'source') not in ['noon', 'oyasumi_snooze'] }}"
     actions:
       - action: input_boolean.turn_off
         target:

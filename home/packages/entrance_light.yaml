@@ -20,8 +20,9 @@ input_boolean:
   entrance_light_auto:
     name: 玄関の自動点灯
     icon: mdi:motion-sensor
-  sleeping:
-    name: 就寝中
+  # 本人の状態（sensor.activity）ではなく玄関の照明の設定。本人の起床より前（起床時刻・アラーム・日の出）に解き、朝の暗い玄関では人感で点ける
+  entrance_night:
+    name: 玄関の夜間モード
     icon: mdi:sleep
   # 人感センサーで点けた時だけ on。声・手で点けた照明は自動では消さない
   entrance_light_auto_on:
@@ -29,7 +30,7 @@ input_boolean:
     icon: mdi:lightbulb-auto
 
 timer:
-  # 解錠からこの間は就寝中でも点ける（夜中の帰宅・外出）
+  # 解錠からこの間は夜間モードでも点ける（夜中の帰宅・外出）
   entrance_unlocked:
     name: 解錠直後
     duration: "00:10:00"
@@ -38,7 +39,7 @@ automation:
   - id: entrance_light_motion_on
     alias: Entrance Light Motion On
     description: >-
-      玄関の人感センサーが反応したら、日の入り後で、就寝中でない（または解錠から 10 分以内）時に間接照明を点ける。
+      玄関の人感センサーが反応したら、日の入り後で、玄関の夜間モードでない（または解錠から 10 分以内）時に間接照明を点ける。
     mode: single
     triggers:
       - trigger: state
@@ -57,7 +58,7 @@ automation:
       - condition: or
         conditions:
           - condition: state
-            entity_id: input_boolean.sleeping
+            entity_id: input_boolean.entrance_night
             state: "off"
           - condition: state
             entity_id: timer.entrance_unlocked
@@ -113,22 +114,30 @@ automation:
         target:
           entity_id: timer.entrance_unlocked
 
-  - id: sleeping_start
-    alias: Sleeping Start
-    description: 0:00 に就寝中にする（おやすみスイッチでも就寝中になる）。
+  - id: entrance_night_start
+    alias: Entrance Night Start
+    description: >-
+      本人が寝たら（sensor.activity が sleeping。おやすみスイッチか 0:00）玄関の夜間モードにする。
+      消灯後（bedtime）のまま 0:00 を過ぎた夜も、0:00 に夜間モードにする（bedtime は 0:00 で sleeping にならない。activity.yaml）。
     mode: single
     triggers:
+      - trigger: state
+        entity_id: sensor.activity
+        to: sleeping
       - trigger: time
         at: "00:00:00"
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.platform == 'state' or is_state('sensor.activity', 'bedtime') }}"
     actions:
       - action: input_boolean.turn_on
         target:
-          entity_id: input_boolean.sleeping
+          entity_id: input_boolean.entrance_night
 
-  - id: sleeping_end
-    alias: Sleeping End
+  - id: entrance_night_end
+    alias: Entrance Night End
     description: >-
-      起床（sensor.activity が awake）で就寝中を解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く
+      起床（sensor.activity が awake。就寝の延長で戻った時は除く）で夜間モードを解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く
       （起床時刻より前にボタンで起きるとスマートおはようが off になるので、起床でも解く）。Sleep as Android のアラームの解除でも解く。
       off でアラームが取れない日（unavailable・12 時間より先）は日の出で解く。どれも外れた時のために 12 時にも解く。
     mode: single
@@ -162,14 +171,14 @@ automation:
         id: noon
     conditions:
       - condition: state
-        entity_id: input_boolean.sleeping
+        entity_id: input_boolean.entrance_night
         state: "on"
       - condition: template
         value_template: >-
           {%- set alarm = states('sensor.xiaomi_next_alarm') | as_datetime(none) -%}
           {%- set ohayo = is_state('input_boolean.smart_ohayo', 'on') -%}
           {%- if trigger.id == 'awake' -%}
-            true
+            {{ state_attr('sensor.activity', 'source') != 'oyasumi_snooze' }}
           {%- elif trigger.id == 'ohayo' -%}
             {{ ohayo }}
           {%- elif trigger.id == 'alarm' -%}
@@ -184,4 +193,4 @@ automation:
     actions:
       - action: input_boolean.turn_off
         target:
-          entity_id: input_boolean.sleeping
+          entity_id: input_boolean.entrance_night

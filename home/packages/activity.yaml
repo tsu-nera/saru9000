@@ -8,6 +8,14 @@ template:
         entity_id: script.oyasumi_switch
         to: "on"
         id: oyasumi_switch
+      # 消灯（smart_oyasumi の oyasumi_stages と同じ時刻）。スマートおやすみが on の夜だけ数える
+      - trigger: time
+        at: sensor.oyasumi_at
+        id: bedtime
+      - trigger: state
+        entity_id: script.oyasumi_snooze
+        to: "on"
+        id: oyasumi_snooze
       - trigger: time
         at: "00:00:00"
         id: midnight
@@ -50,21 +58,60 @@ template:
            and trigger.event.data.get('domain') != 'system_log'
            and (last is none or ctx.id != last.context.id)
            and states.person | selectattr('attributes.user_id', 'eq', ctx.user_id) | list | count > 0 }}
-      next_state: >-
-        {%- if trigger.id in ['oyasumi_switch', 'midnight'] -%}
-          sleeping
-        {%- elif trigger.id == 'noon' -%}
-          awake
-        {%- elif trigger.id == 'manual' -%}
-          {{ trigger.event.data.get('state') if trigger.event.data.get('state') in ['sleeping', 'awake'] else prev }}
+      # 状態 × イベント → 次の状態。行に無いイベントでは状態を変えない。requested は activity_set の state。
+      # awake:    寝る前。就寝時刻で bedtime、おやすみ・0:00 で sleeping
+      # bedtime:  消灯したが「おやすみ」と言っていない。0:00 を過ぎても bedtime のまま（就寝の電話・延長が続く）。
+      #           手の操作（ui）は消灯後に照明を点け直すのと同じなので、朝の窓の外では数えない
+      # sleeping: 「おやすみ」か 0:00 の後。0:00 で寝た扱いの夜（source が midnight）は、0 時台の就寝時刻で bedtime になる
+      transitions:
+        awake:
+          bedtime: bedtime
+          oyasumi_switch: sleeping
+          midnight: sleeping
+          manual: requested
+        bedtime:
+          oyasumi_switch: sleeping
+          oyasumi_snooze: awake
+          entrance_button: awake
+          door_locked: awake
+          ohayo_switch: awake
+          noon: awake
+          ui: awake
+          manual: requested
+        # sleeping → sleeping のおやすみは source を oyasumi_switch に書き換える（0:00 の後に言った夜も夜のアプリ停止を動かす）
+        sleeping:
+          bedtime: bedtime
+          oyasumi_switch: sleeping
+          entrance_button: awake
+          door_locked: awake
+          ohayo_switch: awake
+          noon: awake
+          ui: awake
+          manual: requested
+      # 表の遷移を通す条件（時間の窓など）
+      allowed: >-
+        {%- if trigger.id in ['entrance_button', 'door_locked', 'ohayo_switch'] -%}
+          {{ in_morning }}
         {%- elif trigger.id == 'ui' -%}
-          {{ 'awake' if by_hand else prev }}
-        {%- elif prev != 'awake' and in_morning -%}
-          awake
+          {{ by_hand and (prev != 'bedtime' or in_morning) }}
+        {%- elif trigger.id == 'bedtime' -%}
+          {{ is_state('input_boolean.smart_oyasumi', 'on')
+             and (prev != 'sleeping' or state_attr('sensor.activity', 'source') == 'midnight') }}
         {%- else -%}
-          {{ prev }}
+          true
         {%- endif -%}
-      changed: "{{ next_state != prev }}"
+      # 起動直後など状態が無い時は sleeping の行に 0:00 → sleeping を足して読む。空文字は遷移なし
+      move: >-
+        {%- set row = transitions.get(prev, dict(transitions.sleeping, midnight='sleeping')) -%}
+        {{ row.get(trigger.id, '') if allowed else '' }}
+      next_state: >-
+        {%- if move == 'requested' -%}
+          {{ trigger.event.data.get('state') if trigger.event.data.get('state') in ['awake', 'bedtime', 'sleeping'] else prev }}
+        {%- else -%}
+          {{ move or prev }}
+        {%- endif -%}
+      # 表の遷移が起きたか。同じ状態への遷移（sleeping のおやすみ）でも source と changed_at は書き換える
+      changed: "{{ move != '' and (move != 'requested' or next_state != prev) }}"
     sensor:
       - name: 本人の活動
         unique_id: activity
