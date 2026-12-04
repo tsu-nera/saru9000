@@ -35,6 +35,7 @@
 | Google のスピーカーに読み上げさせる（automation からも `script.speak` を通す） | `python3 home/ha.py call script.speak --data '{"message": "…", "speaker": "kitchen", "only_when_home": false}'`（`speaker` は main / kitchen） |
 | SwitchBot・Remo を HA 抜きで確認 | `python3 home/switchbot.py devices` / `python3 home/ir/<機器>.py on`（Remo ローカル API。建物 Wi-Fi 内からのみ） |
 | vaio の routine で定期実行する | `home/routines/*.md` に置く（vaio の `~/.config/routine/dirs` に登録済み） |
+| YouTube の曲を Music Assistant のライブラリに入れる（プレイリストへの追加は Music Assistant の画面） | `python3 home/music.py download <URL>` |
 | core・声で頼める文（HA の sentence trigger）を足す | `home/packages/voice_commands.yaml` |
 | `home/` の変更を vaio の HA に反映 | merge 後に `python3 home/deploy.py`（先に `--dry-run` で reload か再起動かを見る）。`www/` を初めて作った時と git 外の `home/config` を変えた時は対象外で、HA の再起動が要る。`home/dashboards/*.yaml` はブラウザの再読み込みだけでよい |
 

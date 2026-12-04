@@ -96,7 +96,7 @@ services:
 
   # 曲を Cast のスピーカーへプレイリスト名で流す（HA の Music Assistant integration の接続先、Web UI :8095。HA からは script.play_sound）。
   # スピーカーは配信の :8097 を取りに来るので、firewalld で Google の機器の IP にだけ開ける（8123 と同じ）
-  # HA から流す曲は ./music-assistant/media（Filesystem プロバイダーの /data/media）に置き、プレイリストはその直下の .m3u（サブフォルダの .m3u は画面から編集できない）。ファイルを足したら Music Assistant でプロバイダーを sync。
+  # HA から流す曲は ./music-assistant/media（Filesystem プロバイダーの /data/media）に置く（YouTube からは home/music.py）。プレイリストはその直下の .m3u（サブフォルダの .m3u は画面から編集できない）。
   # YouTube Music のプロバイダーは cookie が切れると黙って読み込まれなくなるので、HA から流す曲には使わない
   music-assistant:
     container_name: music-assistant
