@@ -1,5 +1,5 @@
 # 就寝時刻に向けて段階的に働きかける（smart_ohayo の就寝側）。
-# 消灯しても照明は点け直せる。強制しない。段階（input_select）は消灯・延長・完了を他の処理に伝える内部の状態で、画面には出さない。
+# 消灯しても照明は点け直せる。強制しない。消灯・延長・おやすみは本人の状態（sensor.activity の bedtime・awake・sleeping）として activity.yaml が持ち、ここは読むだけ。
 # 就寝時刻を過ぎても起きていそうなら、15 分おきに最大 3 回スマホに電話する（script.phone_call）。
 input_boolean:
   # 本人だけが切り替える。自動では戻さない
@@ -29,15 +29,6 @@ input_number:
     mode: box
     unit_of_measurement: "%"
 
-input_select:
-  oyasumi_stage:
-    name: おやすみの段階
-    options:
-      - 待機
-      - 消灯
-      - 延長
-      - 完了
-
 template:
   - sensor:
       # time trigger は timestamp の sensor で書く（smart_ohayo の sensor.ohayo_light_at と同じ）。
@@ -53,32 +44,25 @@ template:
 script:
   oyasumi_snooze:
     alias: 就寝を延長
-    description: 今夜の就寝を 15 分後ろへずらし、段階を「延長」にする（完了後は何もしない）
+    description: 今夜の就寝を 15 分後ろへずらす（おやすみと言った後は何もしない）。消灯後なら sensor.activity が awake に戻る（activity.yaml）
     mode: single
     sequence:
       - condition: not
         conditions:
-          - condition: state
-            entity_id: input_select.oyasumi_stage
-            state: 完了
+          - condition: template
+            value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') not in ['midnight', 'oyasumi_snooze'] }}"
       # 後ろの段階はずれた sensor.oyasumi_at から発火し直す。ずれた先が既に過ぎている段階は発火しない
       - action: input_datetime.set_datetime
         target:
           entity_id: input_datetime.oyasumi_effective
         data:
           datetime: "{{ (as_datetime(states('input_datetime.oyasumi_effective')) + timedelta(minutes=15)).strftime('%Y-%m-%d %H:%M:%S') }}"
-      - action: input_select.select_option
-        target:
-          entity_id: input_select.oyasumi_stage
-        data:
-          option: 延長
 
 automation:
   - id: oyasumi_reset
     alias: Oyasumi Reset
     description: >-
-      今夜の就寝を「次に来る就寝時刻」へ戻す。毎日 12:00 は段階も「待機」に戻す。
-      就寝時刻を変えた時は、段階が「完了」でなければ今夜の就寝だけ計算し直す（段階は変えない）。
+      今夜の就寝を「次に来る就寝時刻」へ戻す。毎日 12:00 と、就寝時刻を変えた時（おやすみと言った後を除く）。
     mode: single
     triggers:
       - trigger: time
@@ -96,11 +80,6 @@ automation:
               - condition: trigger
                 id: noon
             sequence:
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.oyasumi_stage
-                data:
-                  option: 待機
               - action: input_datetime.set_datetime
                 target:
                   entity_id: input_datetime.oyasumi_effective
@@ -109,9 +88,8 @@ automation:
           - conditions:
               - condition: not
                 conditions:
-                  - condition: state
-                    entity_id: input_select.oyasumi_stage
-                    state: 完了
+                  - condition: template
+                    value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') not in ['midnight', 'oyasumi_snooze'] }}"
             sequence:
               - action: input_datetime.set_datetime
                 target:
@@ -123,7 +101,7 @@ automation:
     alias: Oyasumi Stages
     description: >-
       sensor.oyasumi_at を基準に 30 分前・5 分前・就寝時刻で、
-      照明を落とす・消灯を予告する・消灯 の順に動く。30 分前と 5 分前は在宅なら残り時間を、就寝時刻は「おやすみなさい」を読み上げる。スマートおやすみが on で、段階が「完了」でない時だけ。その後の電話は oyasumi_call。
+      照明を落とす・消灯を予告する・消灯 の順に動く。30 分前と 5 分前は在宅なら残り時間を、就寝時刻は「おやすみなさい」を読み上げる。スマートおやすみが on で、おやすみと言う前だけ。その後の電話は oyasumi_call。
     mode: queued
     triggers:
       - trigger: time
@@ -146,9 +124,8 @@ automation:
         state: "on"
       - condition: not
         conditions:
-          - condition: state
-            entity_id: input_select.oyasumi_stage
-            state: 完了
+          - condition: template
+            value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') not in ['midnight', 'oyasumi_snooze'] }}"
     actions:
       - choose:
           - conditions:
@@ -173,16 +150,12 @@ automation:
               - condition: trigger
                 id: lights_off
             sequence:
-              - action: input_select.select_option
-                target:
-                  entity_id: input_select.oyasumi_stage
-                data:
-                  option: 消灯
+              # 同じ時刻に sensor.activity が bedtime になる（activity.yaml）
               - action: script.speak
                 data:
                   message: おやすみなさい
               # 照明と空調（switch.kucho: エアコンとサーキュレーター）を止める。state は監視しないので、点け直しても再び消さない。
-              # script.oyasumi_switch は呼ばない（sleeping を on にして玄関の人感センサーの点灯も止める。本人の「おやすみ」に任せる）
+              # script.oyasumi_switch は呼ばない（sensor.activity を sleeping にして玄関の人感センサーの点灯も止める。本人の「おやすみ」に任せる）
               # どれかのクラウドの一時的なエラーで残りを止め損なわないよう continue_on_error
               - action: script.lights
                 continue_on_error: true
@@ -198,7 +171,7 @@ automation:
     alias: Oyasumi Call
     description: >-
       就寝時刻の 15・30・45 分後に、まだ起きていそうならスマホに電話して寝るよう促す。
-      スマートおやすみが on・段階が「消灯」・在宅で、起きて活動中（binary_sensor.user_active）の時だけ。
+      スマートおやすみが on・消灯後（sensor.activity が bedtime）・在宅で、起きて活動中（binary_sensor.user_active）の時だけ。
     mode: single
     max_exceeded: silent
     # 3 回/夜 × 1 週間ほど trace を残す（電話の結果は trace の変数 call で見る）
@@ -221,10 +194,10 @@ automation:
       - condition: state
         entity_id: input_boolean.smart_oyasumi
         state: "on"
-      # 「完了」（おやすみと言った）・「延長」中はかけない。延長すると sensor.oyasumi_at ごとずれ、消灯し直した後にかけ直す
+      # おやすみと言った後（sleeping）・延長中（awake）はかけない。延長すると sensor.oyasumi_at ごとずれ、消灯し直した後にかけ直す
       - condition: state
-        entity_id: input_select.oyasumi_stage
-        state: 消灯
+        entity_id: sensor.activity
+        state: bedtime
       - condition: state
         entity_id: binary_sensor.home_occupied
         state: "on"
