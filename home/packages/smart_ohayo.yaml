@@ -1,5 +1,5 @@
 # 目覚まし（smart_oyasumi の朝側）。時刻は HA の起床時刻だけが正本で、スマホのアラームには触らない。
-# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に小鳥の BGM を流し、起きなければキッチンでアラームを鳴らし、sensor.activity が awake になったら止める（ohayo_alarm）。
+# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻にモーニングサウンドを流し、起きなければキッチンでアラームを鳴らし、sensor.activity が awake になったら止める（ohayo_alarm）。
 input_boolean:
   # 今朝の目覚ましが有効か。起床（sensor.activity が awake）で ohayo_dismiss が off にし、12:00 に ohayo_rearm が on に戻す（毎日繰り返す）
   smart_ohayo:
@@ -45,7 +45,7 @@ script:
   # Google の「音楽」アクションは文で検索するので別の曲が流れた。Music Assistant で ID を指定して流す
   morning_sound:
     alias: モーニングサウンド
-    description: メインのスピーカーで Music Assistant の「モーニングサウンド」（小鳥のさえずり）を音量 10% で流す
+    description: メインのスピーカーで Music Assistant のプレイリスト「モーニングサウンド」を音量 10% で流す
     icon: mdi:bird
     mode: single
     sequence:
@@ -57,7 +57,7 @@ script:
           volume_level: 0.1
       # library://playlist/52 は Music Assistant の Filesystem プロバイダー（/data/media）の「モーニングサウンド」。睡眠 BGM（Google の Relaxing Sounds）が残っていても置き換わる。
       # YouTube Music のプロバイダーは cookie が切れると黙って読み込まれなくなるので使わない。
-      # 曲は vaio の git 外 home/music-assistant/media/morning/ に置き、同じフォルダの モーニングサウンド.m3u に並べる（足したら Music Assistant でプロバイダーを sync）
+      # 曲は vaio の git 外 home/music-assistant/media/morning/ に置き、同じフォルダの モーニングサウンド.m3u に並べる（曲を差し替え・足したら Music Assistant でプロバイダーを sync。プレイリストの ID は変わらない）
       - action: music_assistant.play_media
         target:
           entity_id: media_player.ma_main
@@ -167,10 +167,10 @@ automation:
     alias: Ohayo Alarm
     description: >-
       起床時刻にまだ sleeping なら、鳴らす前に script.check_awake でカメラを見て、起きていれば awake にして（source: camera）鳴らさない。
-      起きていなければメインのスピーカーで小鳥の BGM（script.morning_sound）を流し、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ・HA の手の操作。activity.yaml）。
+      起きていなければメインのスピーカーでモーニングサウンド（script.morning_sound）を流し、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ・HA の手の操作。activity.yaml）。
       介入の間隔（input_number.ohayo_interval）たっても awake にならなければキッチンでアラーム音を鳴らし、間隔の 2 倍でスマホに1回電話し、
       3 倍で普通に、4 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
-      小鳥の BGM は起きた後も止めない。
+      モーニングサウンドは起きた後も止めない。
       状態は書かない。awake で止まった後は ohayo_dismiss がスマートおはようを off にする。途中で手で off にすると ohayo_stop が止める。
     mode: single
     max_exceeded: silent
