@@ -50,7 +50,7 @@ script:
       - condition: not
         conditions:
           - condition: template
-            value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') != 'midnight' }}"
+            value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') not in ['midnight', 'oyasumi_snooze'] }}"
       # 後ろの段階はずれた sensor.oyasumi_at から発火し直す。ずれた先が既に過ぎている段階は発火しない
       - action: input_datetime.set_datetime
         target:
@@ -89,7 +89,7 @@ automation:
               - condition: not
                 conditions:
                   - condition: template
-                    value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') != 'midnight' }}"
+                    value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') not in ['midnight', 'oyasumi_snooze'] }}"
             sequence:
               - action: input_datetime.set_datetime
                 target:
@@ -125,7 +125,7 @@ automation:
       - condition: not
         conditions:
           - condition: template
-            value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') != 'midnight' }}"
+            value_template: "{{ is_state('sensor.activity', 'sleeping') and state_attr('sensor.activity', 'source') not in ['midnight', 'oyasumi_snooze'] }}"
     actions:
       - choose:
           - conditions:

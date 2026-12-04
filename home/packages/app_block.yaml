@@ -110,7 +110,7 @@ automation:
   - id: app_block_command
     alias: App Block Command
     description: >-
-      本人の状態（sensor.activity）が消灯（bedtime）か「おやすみ」で sleeping になったら止め、消灯から延長で awake に戻ったら戻すよう Tasker に指示する。
+      本人の状態（sensor.activity）が消灯（bedtime）か「おやすみ」で sleeping になったら止め、消灯から延長で抜けたら（0:00 より前は awake、後は sleeping）戻すよう Tasker に指示する。
       0:00 で sleeping になっただけでは止めない。
     mode: queued
     triggers:
@@ -128,7 +128,6 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         from: bedtime
-        to: awake
         id: unblock
     conditions:
       - condition: template

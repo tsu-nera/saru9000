@@ -61,8 +61,9 @@ template:
       # 状態 × イベント → 次の状態。行に無いイベントでは状態を変えない。requested は activity_set の state。
       # awake:    寝る前。就寝時刻で bedtime、おやすみ・0:00 で sleeping
       # bedtime:  消灯したが「おやすみ」と言っていない。0:00 を過ぎても bedtime のまま（就寝の電話・延長が続く）。
-      #           手の操作（ui）は消灯後に照明を点け直すのと同じなので、朝の窓の外では数えない
-      # sleeping: 「おやすみ」か 0:00 の後。0:00 で寝た扱いの夜（source が midnight）は、0 時台の就寝時刻で bedtime になる
+      #           手の操作（ui）は消灯後に照明を点け直すのと同じなので、朝の窓の外では数えない。
+      #           0:00 より後の延長（oyasumi_snooze_late）は sleeping にする。awake に戻すと、ずらした就寝時刻が既に過ぎていた夜に朝まで awake のままになり、目覚ましが鳴らない
+      # sleeping: 「おやすみ」か 0:00 の後。おやすみと言っていない夜（source が midnight・oyasumi_snooze）は、ずれた・0 時台の就寝時刻で bedtime になる
       transitions:
         awake:
           bedtime: bedtime
@@ -72,6 +73,7 @@ template:
         bedtime:
           oyasumi_switch: sleeping
           oyasumi_snooze: awake
+          oyasumi_snooze_late: sleeping
           entrance_button: awake
           door_locked: awake
           ohayo_switch: awake
@@ -88,6 +90,9 @@ template:
           noon: awake
           ui: awake
           manual: requested
+      # 表を引くイベント。延長は 0:00 の後（12:00 より前）なら別のイベントにする。source は trigger.id のまま
+      event: >-
+        {{ 'oyasumi_snooze_late' if trigger.id == 'oyasumi_snooze' and now() < today_at('12:00') else trigger.id }}
       # 表の遷移を通す条件（時間の窓など）
       allowed: >-
         {%- if trigger.id in ['entrance_button', 'door_locked', 'ohayo_switch'] -%}
@@ -96,14 +101,14 @@ template:
           {{ by_hand and (prev != 'bedtime' or in_morning) }}
         {%- elif trigger.id == 'bedtime' -%}
           {{ is_state('input_boolean.smart_oyasumi', 'on')
-             and (prev != 'sleeping' or state_attr('sensor.activity', 'source') == 'midnight') }}
+             and (prev != 'sleeping' or state_attr('sensor.activity', 'source') in ['midnight', 'oyasumi_snooze']) }}
         {%- else -%}
           true
         {%- endif -%}
       # 起動直後など状態が無い時は sleeping の行に 0:00 → sleeping を足して読む。空文字は遷移なし
       move: >-
         {%- set row = transitions.get(prev, dict(transitions.sleeping, midnight='sleeping')) -%}
-        {{ row.get(trigger.id, '') if allowed else '' }}
+        {{ row.get(event, '') if allowed else '' }}
       next_state: >-
         {%- if move == 'requested' -%}
           {{ trigger.event.data.get('state') if trigger.event.data.get('state') in ['awake', 'bedtime', 'sleeping'] else prev }}
