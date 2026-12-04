@@ -1,5 +1,5 @@
 # 目覚まし（smart_oyasumi の朝側）。時刻は HA の起床時刻だけが正本で、スマホのアラームには触らない。
-# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻からキッチンでアラームを鳴らし、sensor.activity が awake になったら止める（ohayo_alarm）。
+# 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻に小鳥の BGM を流し、起きなければキッチンでアラームを鳴らし、sensor.activity が awake になったら止める（ohayo_alarm）。
 input_boolean:
   # 今朝の目覚ましが有効か。起床（sensor.activity が awake）で ohayo_dismiss が off にし、12:00 に ohayo_rearm が on に戻す（毎日繰り返す）
   smart_ohayo:
@@ -39,6 +39,30 @@ input_number:
     step: 15
     mode: box
     unit_of_measurement: min
+
+script:
+  # ohayo_alarm と おはようスイッチ（routines.yaml）から呼ぶ。起床の状態は変えない（ohayo_switch を呼ぶと awake になる）
+  # Google の「音楽」アクションは文で検索するので別の曲が流れた。Music Assistant で ID を指定して流す
+  morning_sound:
+    alias: モーニングサウンド
+    description: メインのスピーカーで YouTube Music の「モーニングサウンド」（小鳥のさえずり）を音量 10% で流す
+    icon: mdi:bird
+    mode: single
+    sequence:
+      # 夜に声や手で変えた音量を持ち越さない
+      - action: media_player.volume_set
+        target:
+          entity_id: media_player.ma_main
+        data:
+          volume_level: 0.1
+      # library://playlist/51 は Music Assistant のライブラリに入れた「モーニングサウンド」。睡眠 BGM（Google の Relaxing Sounds）が残っていても置き換わる。
+      # 普通の YouTube 動画は再生できない。曲を入れ替えたら Music Assistant の画面でプレイリストを Refresh する（古い中身のままだと No playable items）
+      - action: music_assistant.play_media
+        target:
+          entity_id: media_player.ma_main
+        data:
+          media_id: library://playlist/51
+          media_type: playlist
 
 template:
   - sensor:
@@ -142,9 +166,10 @@ automation:
     alias: Ohayo Alarm
     description: >-
       起床時刻にまだ sleeping なら、鳴らす前に script.check_awake でカメラを見て、起きていれば awake にして（source: camera）鳴らさない。
-      起きていなければキッチンでアラーム音を鳴らし、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ・HA の手の操作。activity.yaml）。
-      介入の間隔（input_number.ohayo_interval）たっても awake にならなければスマホに1回電話し、間隔の 2 倍で普通に、
-      3 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
+      起きていなければメインのスピーカーで小鳥の BGM（script.morning_sound）を流し、sensor.activity が awake になったら止める（玄関のボタン・施錠・おはようスイッチ・HA の手の操作。activity.yaml）。
+      介入の間隔（input_number.ohayo_interval）たっても awake にならなければキッチンでアラーム音を鳴らし、間隔の 2 倍でスマホに1回電話し、
+      3 倍で普通に、4 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
+      小鳥の BGM は起きた後も止めない。
       状態は書かない。awake で止まった後は ohayo_dismiss がスマートおはようを off にする。途中で手で off にすると ohayo_stop が止める。
     mode: single
     max_exceeded: silent
@@ -198,7 +223,10 @@ automation:
         data:
           brightness_pct: 100
           color_temp_kelvin: 6500
-      # 1回 = 電話するか、鳴らして 30 秒 awake を待つ。毎回の頭で状態・在宅・打ち切りを見る
+      # 音楽の失敗で止めない（次の段のアラーム音で起こす）
+      - action: script.morning_sound
+        continue_on_error: true
+      # 1回 = 電話するか、鳴らして（間隔までは何もせず）30 秒 awake を待つ。毎回の頭で状態・在宅・打ち切りを見る
       - repeat:
           while:
             - condition: template
@@ -210,7 +238,7 @@ automation:
             - if:
                 # 電話は1回だけ。終わるまで返らないので、キッチンの声と重ならない。電話の失敗で止めない
                 - condition: template
-                  value_template: "{{ not phoned and as_timestamp(now()) >= wake + interval }}"
+                  value_template: "{{ not phoned and as_timestamp(now()) >= wake + interval * 2 }}"
               then:
                 - action: script.phone_call
                   continue_on_error: true
@@ -220,8 +248,9 @@ automation:
                     phoned: true
               else:
                 - variables:
-                    strong: "{{ as_timestamp(now()) >= wake + interval * 3 }}"
-                    voice: "{{ strong or as_timestamp(now()) >= wake + interval * 2 }}"
+                    alarm: "{{ as_timestamp(now()) >= wake + interval }}"
+                    strong: "{{ as_timestamp(now()) >= wake + interval * 4 }}"
+                    voice: "{{ strong or as_timestamp(now()) >= wake + interval * 3 }}"
                 # 強く呼ぶ間は天井を点滅させ続ける。待たずに次へ進むので、キッチンの声と並行して動く
                 - if:
                     - condition: template
@@ -246,19 +275,23 @@ automation:
                         only_when_home: false
                   # アラーム音は 30 秒の電子音で、vaio の git 外 home/config/www/ に置く（作り方は README）
                   else:
-                    - action: media_player.volume_set
-                      continue_on_error: true
-                      target:
-                        entity_id: media_player.kitchen_speaker
-                      data:
-                        volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
-                    - action: media_player.play_media
-                      continue_on_error: true
-                      target:
-                        entity_id: media_player.kitchen_speaker
-                      data:
-                        media_content_id: /local/ohayo_alarm.mp3
-                        media_content_type: music
+                    - if:
+                        - condition: template
+                          value_template: "{{ alarm }}"
+                      then:
+                        - action: media_player.volume_set
+                          continue_on_error: true
+                          target:
+                            entity_id: media_player.kitchen_speaker
+                          data:
+                            volume_level: "{{ states('input_number.quiet_volume') | float(10) / 100 }}"
+                        - action: media_player.play_media
+                          continue_on_error: true
+                          target:
+                            entity_id: media_player.kitchen_speaker
+                          data:
+                            media_content_id: /local/ohayo_alarm.mp3
+                            media_content_type: music
                 - wait_for_trigger:
                     - trigger: state
                       entity_id: sensor.activity

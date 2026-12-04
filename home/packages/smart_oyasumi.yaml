@@ -228,3 +228,26 @@ automation:
       - action: switch.turn_off
         target:
           entity_id: switch.adaptive_lighting_ceiling_sleep_mode
+
+  # 睡眠 BGM は Google のおやすみルーティンが流す Relaxing Sounds（1 時間の音源を止めるまで流し直し続ける）
+  - id: sleep_sound_stop
+    alias: Sleep Sound Stop
+    description: メインのスピーカーで Relaxing Sounds が流れ始めてから 60 分たったら止める。流し直したら数え直す。
+    mode: restart
+    triggers:
+      # 1 時間ごとの流し直しでは app_name が変わらないので、ここで数え直さない。ルーティンをかけ直すと一度 off を挟むので数え直す
+      - trigger: state
+        entity_id: media_player.main_speaker
+        attribute: app_name
+        to: Relaxing Sounds
+    actions:
+      - delay:
+          minutes: 60
+      # 途中で本人が別のものに切り替えていたら止めない
+      - condition: state
+        entity_id: media_player.main_speaker
+        attribute: app_name
+        state: Relaxing Sounds
+      - action: media_player.media_stop
+        target:
+          entity_id: media_player.main_speaker
