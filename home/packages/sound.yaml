@@ -1,0 +1,56 @@
+# Google のスピーカーで Music Assistant のプレイリストを流す窓口。音楽はこの script を通し、music_assistant.play_media を直接呼ばない。
+# スピーカーと Music Assistant の player の対応はここだけに書く。曲の中身は Music Assistant 側で持ち、HA はプレイリストの名前だけを知る。
+script:
+  play_sound:
+    alias: サウンド再生
+    description: Google のスピーカーで Music Assistant のプレイリストを名前で流す
+    mode: parallel
+    fields:
+      playlist:
+        description: Music Assistant のプレイリストの名前
+        example: モーニングサウンド
+        required: true
+        selector:
+          text:
+      speaker:
+        description: main（メイン）か kitchen（キッチン・玄関）
+        default: main
+        selector:
+          select:
+            options:
+              - main
+              - kitchen
+      volume:
+        description: 音量（%）。省略すると input_number.quiet_volume（smart_oyasumi.yaml）
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 5
+            unit_of_measurement: "%"
+    sequence:
+      - variables:
+          players:
+            main: media_player.ma_main
+            kitchen: media_player.ma_kitchen
+          player: "{{ players.get(speaker | default('main')) }}"
+      - if:
+          - condition: template
+            value_template: "{{ player is none }}"
+        then:
+          - stop: unknown speaker
+            error: true
+      # 前に声や手で変えた音量を持ち越さない
+      - action: media_player.volume_set
+        target:
+          entity_id: "{{ player }}"
+        data:
+          volume_level: "{{ (volume if volume is defined else states('input_number.quiet_volume')) | float(10) / 100 }}"
+      # library://playlist/N の番号は登録順でプロバイダーを入れ直すと変わるので名前で引く。同じ名前のプレイリストを複数のプロバイダーに作らない。
+      # Cast の別のアプリ（Google の Relaxing Sounds など）が流れていても置き換わる
+      - action: music_assistant.play_media
+        target:
+          entity_id: "{{ player }}"
+        data:
+          media_id: "{{ playlist }}"
+          media_type: playlist

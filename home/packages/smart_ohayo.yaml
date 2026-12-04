@@ -41,30 +41,19 @@ input_number:
     unit_of_measurement: min
 
 script:
-  # ohayo_alarm と おはようスイッチ（routines.yaml）から呼ぶ。起床の状態は変えない（ohayo_switch を呼ぶと awake になる）
-  # Google の「音楽」アクションは文で検索するので別の曲が流れた。Music Assistant で ID を指定して流す
+  # 朝に流すもの（プレイリスト・スピーカー・音量）はここだけに書く。ohayo_alarm と おはようスイッチ（routines.yaml）から呼ぶ。
+  # 起床の状態は変えない（ohayo_switch を呼ぶと awake になる）
   morning_sound:
     alias: モーニングサウンド
     description: メインのスピーカーで Music Assistant のプレイリスト「モーニングサウンド」を音量 10% で流す
-    icon: mdi:bird
+    icon: mdi:weather-sunset-up
     mode: single
     sequence:
-      # 夜に声や手で変えた音量を持ち越さない
-      - action: media_player.volume_set
-        target:
-          entity_id: media_player.ma_main
+      - action: script.play_sound
         data:
-          volume_level: 0.1
-      # Music Assistant の Filesystem プロバイダー（/data/media）のプレイリストを名前で引く（library://playlist/N の番号は登録順でプロバイダーを入れ直すと変わる）。
-      # 同じ名前のプレイリストを他のプロバイダーに作らない。睡眠 BGM（Google の Relaxing Sounds）が残っていても置き換わる。
-      # YouTube Music のプロバイダーは cookie が切れると黙って読み込まれなくなるので使わない。
-      # 曲は vaio の git 外 home/music-assistant/media/morning/ に置き、同じフォルダの モーニングサウンド.m3u に並べる（曲を差し替え・足したら Music Assistant でプロバイダーを sync）
-      - action: music_assistant.play_media
-        target:
-          entity_id: media_player.ma_main
-        data:
-          media_id: モーニングサウンド
-          media_type: playlist
+          playlist: モーニングサウンド
+          speaker: main
+          volume: 10
 
 template:
   - sensor:
