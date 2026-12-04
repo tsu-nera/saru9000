@@ -45,7 +45,7 @@ script:
   # Google の「音楽」アクションは文で検索するので別の曲が流れた。Music Assistant で ID を指定して流す
   morning_sound:
     alias: モーニングサウンド
-    description: メインのスピーカーで YouTube Music の「モーニングサウンド」（小鳥のさえずり）を音量 10% で流す
+    description: メインのスピーカーで Music Assistant の「モーニングサウンド」（小鳥のさえずり）を音量 10% で流す
     icon: mdi:bird
     mode: single
     sequence:
@@ -55,13 +55,14 @@ script:
           entity_id: media_player.ma_main
         data:
           volume_level: 0.1
-      # library://playlist/51 は Music Assistant のライブラリに入れた「モーニングサウンド」。睡眠 BGM（Google の Relaxing Sounds）が残っていても置き換わる。
-      # 普通の YouTube 動画は再生できない。曲を入れ替えたら Music Assistant の画面でプレイリストを Refresh する（古い中身のままだと No playable items）
+      # library://playlist/52 は Music Assistant の Filesystem プロバイダー（/data/media）の「モーニングサウンド」。睡眠 BGM（Google の Relaxing Sounds）が残っていても置き換わる。
+      # YouTube Music のプロバイダーは cookie が切れると黙って読み込まれなくなるので使わない。
+      # 曲は vaio の git 外 home/music-assistant/media/morning/ に置き、同じフォルダの モーニングサウンド.m3u に並べる（足したら Music Assistant でプロバイダーを sync）
       - action: music_assistant.play_media
         target:
           entity_id: media_player.ma_main
         data:
-          media_id: library://playlist/51
+          media_id: library://playlist/52
           media_type: playlist
 
 template:
