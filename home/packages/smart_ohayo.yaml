@@ -57,7 +57,7 @@ script:
           volume_level: 0.1
       # library://playlist/52 は Music Assistant の Filesystem プロバイダー（/data/media）の「モーニングサウンド」。睡眠 BGM（Google の Relaxing Sounds）が残っていても置き換わる。
       # YouTube Music のプロバイダーは cookie が切れると黙って読み込まれなくなるので使わない。
-      # 曲は vaio の git 外 home/music-assistant/media/morning/ に置き、同じフォルダの モーニングサウンド.m3u に並べる（曲を差し替え・足したら Music Assistant でプロバイダーを sync。プレイリストの ID は変わらない）
+      # 曲は vaio の git 外 home/music-assistant/media/morning/ に置き、同じフォルダの モーニングサウンド.m3u に並べる（曲を差し替え・足したら Music Assistant でプロバイダーを sync）
       - action: music_assistant.play_media
         target:
           entity_id: media_player.ma_main
