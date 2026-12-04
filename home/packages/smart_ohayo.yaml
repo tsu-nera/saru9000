@@ -287,6 +287,7 @@ automation:
                     - trigger: state
                       entity_id: sensor.activity
                       to: awake
+                      not_from: [unavailable, unknown]
                   timeout: "00:00:30"
       # 点滅を止めると消えたままのことがあるので、最大に点け直す
       - if:
@@ -337,6 +338,7 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         to: awake
+        not_from: [unavailable, unknown]
         for:
           minutes: "{{ states('input_number.ohayo_interval') | int(15) }}"
     # スマートおはようは起床で off になっているので見ない（source で朝の窓のイベントに限る）。
@@ -374,6 +376,7 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         to: awake
+        not_from: [unavailable, unknown]
     actions:
       - action: media_player.volume_set
         continue_on_error: true
@@ -435,6 +438,7 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         to: awake
+        not_from: [unavailable, unknown]
     conditions:
       - condition: state
         entity_id: input_boolean.smart_ohayo

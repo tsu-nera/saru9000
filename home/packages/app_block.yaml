@@ -117,6 +117,7 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         to: bedtime
+        not_from: [unavailable, unknown]
         id: block
       # 「おやすみ」を就寝時刻より先に言うと bedtime は来ないので、おやすみでも止める。0:00 の後に言った夜は sleeping のまま source だけ変わる
       - trigger: state
@@ -128,8 +129,12 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         from: bedtime
+        not_to: [unavailable, unknown]
         id: unblock
     conditions:
+      # source の trigger は from・to で reload（unavailable を挟んで元に戻る）を除けないので、ここで除く
+      - condition: template
+        value_template: "{{ trigger.from_state is not none and trigger.from_state.state not in ['unavailable', 'unknown'] }}"
       - condition: template
         value_template: "{{ trigger.id == 'block' or state_attr('sensor.activity', 'source') == 'oyasumi_snooze' }}"
     actions:

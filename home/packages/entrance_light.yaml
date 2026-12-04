@@ -124,6 +124,7 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         to: sleeping
+        not_from: [unavailable, unknown]
       - trigger: time
         at: "00:00:00"
     conditions:
@@ -149,6 +150,7 @@ automation:
       - trigger: state
         entity_id: sensor.activity
         to: awake
+        not_from: [unavailable, unknown]
         id: awake
       - trigger: time
         at: sensor.xiaomi_next_alarm

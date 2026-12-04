@@ -62,6 +62,7 @@ HA の設定や Google 連携を変えたら、入力と観測を組み合わせ
 ## 状態と判定
 
 - 本人の状態（`sensor.activity` など）は領域ごとの1ファイル（`home/packages/activity.yaml`）の trigger-based template で持ち、遷移もそこにだけ書く。automation は状態を読むだけ。手で直すのはイベント（`activity_set`）。理由は `docs/adr/001-state-centered-home-automation.md`
+- `sensor.activity` の state trigger には `not_from: [unavailable, unknown]` を付ける（`from:` で見るなら `not_to:`）。template の reload・HA の再起動で `unavailable` を挟んで元の状態に戻り、起床・就寝の遷移として拾われる
 - 機械（agent・core・Matter Hub など）は本人とは別の HA ユーザーの token を使う。本人ユーザーの service 呼び出しは手の操作として `awake` に数えるため。新しい経路を足す時も本人の token を渡さない
 - state・attribute・イベントの値は英語。日本語は表示名・`reason`・description だけで、値と表示の対応はダッシュボードに置く
 - 判定（在宅か・起きたか等）は LLM がその場で決めず、`home/packages/judgments.yaml` の entity を名前で呼ぶ。一覧は label `judgment` で引く（`ws config/label_registry/list`、entity の labels）
