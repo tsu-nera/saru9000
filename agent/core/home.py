@@ -14,12 +14,11 @@ import json
 import logging
 import math
 import re
-import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-import switchbot
+import blink
+import homelib
 
 log = logging.getLogger("home")
 
@@ -27,7 +26,6 @@ log = logging.getLogger("home")
 AGENT_ID = "conversation.home_assistant"
 # Seconds. HA answers in well under a second; this bounds a dead connection.
 TIMEOUT = 10
-HA_DIR = str(Path(__file__).resolve().parents[2] / "home")
 
 JST = timezone(timedelta(hours=9))
 WEATHER_ENTITY = "weather.forecast_zi_zhai"  # met.no
@@ -51,15 +49,7 @@ def parse(body):
 
 
 def rest(method, path, payload=None):
-    if HA_DIR not in sys.path:
-        sys.path.insert(0, HA_DIR)
-    try:
-        import ha
-
-        return ha.rest(method, path, payload, TIMEOUT)
-    except SystemExit as e:
-        # ha.secret() exits when HA_TOKEN is missing; that must not stop the server.
-        raise RuntimeError(f"home assistant is not configured: {e}") from e
+    return homelib.call("home assistant", "ha", "rest", method, path, payload, TIMEOUT)
 
 
 def call_ha(text):
@@ -154,7 +144,7 @@ async def dance_lights_end():
 
 async def dance_blink(start, end, beat):
     """Blink the bulbs each beat from start to end (loop times), then off; never raises."""
-    await switchbot.blink(start, end, beat)
+    await blink.blink(start, end, beat)
 
 
 # A script core may run (run_action) carries this HA label.
