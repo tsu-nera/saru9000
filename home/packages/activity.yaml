@@ -63,7 +63,8 @@ template:
       # bedtime:  消灯したが「おやすみ」と言っていない。0:00 を過ぎても bedtime のまま（就寝の電話・延長が続く）。
       #           手の操作（ui）は消灯後に照明を点け直すのと同じなので、朝の窓の外では数えない。
       #           0:00 より後の延長（oyasumi_snooze_late）は sleeping にする。awake に戻すと、ずらした就寝時刻が既に過ぎていた夜に朝まで awake のままになり、目覚ましが鳴らない
-      # sleeping: 「おやすみ」か 0:00 の後。おやすみと言っていない夜（source が midnight・oyasumi_snooze）は、ずれた・0 時台の就寝時刻で bedtime になる
+      # sleeping: 「おやすみ」か 0:00 の後。おやすみと言っていない夜（source が midnight・oyasumi_snooze）は、ずれた・0 時台の就寝時刻で bedtime になる。
+      #           手の操作（ui）は朝の窓の外では数えない。おやすみの直後にアプリでトグルを切ると awake に戻り、ohayo_dismiss が翌朝の目覚ましを解いてしまう
       transitions:
         awake:
           bedtime: bedtime
@@ -98,7 +99,7 @@ template:
         {%- if trigger.id in ['entrance_button', 'door_locked', 'ohayo_switch'] -%}
           {{ in_morning }}
         {%- elif trigger.id == 'ui' -%}
-          {{ by_hand and (prev != 'bedtime' or in_morning) }}
+          {{ by_hand and (prev not in ['bedtime', 'sleeping'] or in_morning) }}
         {%- elif trigger.id == 'bedtime' -%}
           {{ is_state('input_boolean.smart_oyasumi', 'on')
              and (prev != 'sleeping' or state_attr('sensor.activity', 'source') in ['midnight', 'oyasumi_snooze']) }}
