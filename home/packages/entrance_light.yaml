@@ -138,7 +138,7 @@ automation:
   - id: entrance_night_end
     alias: Entrance Night End
     description: >-
-      起床（sensor.activity が awake。就寝の延長で戻った時は除く）で夜間モードを解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く。Sleep as Android のアラームの解除でも解く。
+      起床（sensor.activity が awake。就寝の延長で戻った時は除く）で夜間モードを解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く。
       off でアラームが取れない日（unavailable・12 時間より先）は日の出で解く。どれも外れた時のために 12 時にも解く。
     mode: single
     triggers:
@@ -154,16 +154,6 @@ automation:
       - trigger: time
         at: sensor.xiaomi_next_alarm
         id: alarm
-      - trigger: state
-        entity_id: event.sleep_as_android_alarm_clock
-        # HA の再起動・reload で unavailable から前回の event に戻る変化を拾わない（夜中に前回の alert_dismiss などで発火する）
-        not_from:
-          - unavailable
-          - unknown
-        not_to:
-          - unavailable
-          - unknown
-        id: saa
       - trigger: sun
         event: sunrise
         id: sunrise
@@ -183,9 +173,7 @@ automation:
           {%- elif trigger.id == 'ohayo' -%}
             {{ ohayo }}
           {%- elif trigger.id == 'alarm' -%}
-            {{ not ohayo and state_attr('sensor.xiaomi_next_alarm', 'Package') in ['com.google.android.deskclock', 'com.urbandroid.sleep'] }}
-          {%- elif trigger.id == 'saa' -%}
-            {{ trigger.to_state.attributes.event_type == 'alert_dismiss' }}
+            {{ not ohayo and state_attr('sensor.xiaomi_next_alarm', 'Package') == 'com.google.android.deskclock' }}
           {%- elif trigger.id == 'sunrise' -%}
             {{ not ohayo and (alarm is none or alarm < now() or alarm > now() + timedelta(hours=12)) }}
           {%- else -%}
