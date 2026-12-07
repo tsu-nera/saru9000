@@ -21,7 +21,7 @@ script:
         target:
           entity_id: switch.kucho
   # 天気と予定の読み上げは Google のルーティン側（このスイッチをオンにするアクションの前に置く）。
-  # 天井の電球は wake_light がアラーム前から点けているので触らない。
+  # 天井の電球は起床（awake）で adaptive_lighting.yaml の wake_up_lights が全開にするので触らない。
   # オンにすると起床（sensor.activity が awake）になる（activity.yaml）
   ohayo_switch:
     alias: おはようスイッチ

@@ -138,8 +138,7 @@ automation:
   - id: entrance_night_end
     alias: Entrance Night End
     description: >-
-      起床（sensor.activity が awake。就寝の延長で戻った時は除く）で夜間モードを解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く
-      （起床時刻より前にボタンで起きるとスマートおはようが off になるので、起床でも解く）。Sleep as Android のアラームの解除でも解く。
+      起床（sensor.activity が awake。就寝の延長で戻った時は除く）で夜間モードを解く。スマートおはようが on の日は起床時刻で、off の日はスマホの次のアラームでも解く。Sleep as Android のアラームの解除でも解く。
       off でアラームが取れない日（unavailable・12 時間より先）は日の出で解く。どれも外れた時のために 12 時にも解く。
     mode: single
     triggers:

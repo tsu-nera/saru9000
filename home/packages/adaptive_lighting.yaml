@@ -22,3 +22,50 @@ adaptive_lighting:
     # 点けた直後に「HA の外で点けられた」と見て manual_control にし追従を止める。代わりに interval ごとに Cloud API を叩く
     detect_non_ha_changes: true
     skip_redundant_commands: true
+
+automation:
+  # 本人の状態（sensor.activity）に天井の照明を合わせる。sleep mode を入れるのは smart_oyasumi の oyasumi_stages（就寝 30 分前）
+  - id: wake_up_lights
+    alias: Wake Up Lights
+    description: >-
+      起床（sensor.activity が awake）で sleep mode を切る。朝の窓に在宅で起きた時は、天井を 100%・6500K で点けて Adaptive Lighting の追従から外す（消すと追従に戻る）。
+      スマートおはようの on/off は見ない。就寝の延長で awake に戻った時は触らない。
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: sensor.activity
+        to: awake
+        not_from: [unavailable, unknown]
+    conditions:
+      - condition: template
+        value_template: "{{ state_attr('sensor.activity', 'source') != 'oyasumi_snooze' }}"
+    actions:
+      # sleep mode を変えると manual_control がリセットされるので、先に切ってから manual にする（wake_light と同じ順）
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling_sleep_mode
+      # 冬の早朝は sleep mode を切っても日の出前の min_brightness（1%）になるので、追従から外して全開にする。
+      # 施錠（もう家にいない）・正午の保険では点けない。朝の窓は activity.yaml の in_morning と同じ
+      - condition: template
+        value_template: >-
+          {{ state_attr('sensor.activity', 'source') not in ['door_locked', 'noon']
+             and is_state('binary_sensor.home_occupied', 'on')
+             and today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=60) <= now() < today_at('12:00') }}
+      - variables:
+          lights:
+            - light.ceiling_left
+            - light.ceiling_center
+            - light.ceiling_right
+      - action: adaptive_lighting.set_manual_control
+        data:
+          entity_id: switch.adaptive_lighting_ceiling
+          lights: "{{ lights }}"
+          manual_control: true
+      # SwitchBot Cloud の一時的なエラーで止めない
+      - action: light.turn_on
+        continue_on_error: true
+        target:
+          entity_id: "{{ lights }}"
+        data:
+          brightness_pct: 100
+          color_temp_kelvin: 6500

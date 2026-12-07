@@ -135,7 +135,7 @@ automation:
               - action: script.speak
                 data:
                   message: 就寝まであと30分です
-              # 照明が 2700K・5% になる。翌朝は wake_light（smart_ohayo）が切り、sleep_mode_noon_reset が取りこぼしの保険
+              # 照明が 2700K・1% になる。起床（awake）で adaptive_lighting.yaml の wake_up_lights が切る（wake_light もランプの前に切る）
               - action: switch.turn_on
                 target:
                   entity_id: switch.adaptive_lighting_ceiling_sleep_mode
@@ -212,22 +212,6 @@ automation:
         data:
           text: 寝ましょう、あなたのことを見守っています
         response_variable: call
-
-  - id: sleep_mode_noon_reset
-    alias: Sleep Mode Noon Reset
-    description: 昼 12 時に sleep mode が残っていれば切る（残ると朝まで 2700K・1% のままになる）。
-    mode: single
-    triggers:
-      - trigger: time
-        at: "12:00:00"
-    conditions:
-      - condition: state
-        entity_id: switch.adaptive_lighting_ceiling_sleep_mode
-        state: "on"
-    actions:
-      - action: switch.turn_off
-        target:
-          entity_id: switch.adaptive_lighting_ceiling_sleep_mode
 
   # 睡眠 BGM は Google のおやすみルーティンが流す Relaxing Sounds（1 時間の音源を止めるまで流し直し続ける）
   - id: sleep_sound_stop

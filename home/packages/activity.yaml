@@ -64,7 +64,7 @@ template:
       #           手の操作（ui）は消灯後に照明を点け直すのと同じなので、朝の窓の外では数えない。
       #           0:00 より後の延長（oyasumi_snooze_late）は sleeping にする。awake に戻すと、ずらした就寝時刻が既に過ぎていた夜に朝まで awake のままになり、目覚ましが鳴らない
       # sleeping: 「おやすみ」か 0:00 の後。おやすみと言っていない夜（source が midnight・oyasumi_snooze）は、ずれた・0 時台の就寝時刻で bedtime になる。
-      #           手の操作（ui）は朝の窓の外では数えない。おやすみの直後にアプリでトグルを切ると awake に戻り、ohayo_dismiss が翌朝の目覚ましを解いてしまう
+      #           手の操作（ui）は朝の窓の外では数えない。おやすみの直後にアプリでトグルを切ると awake に戻り、起床の振る舞い（sleep mode・玄関の夜間モードの解除）が夜に動いてしまう
       transitions:
         awake:
           bedtime: bedtime

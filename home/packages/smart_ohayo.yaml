@@ -1,7 +1,9 @@
 # 目覚まし（smart_oyasumi の朝側）。時刻は HA の起床時刻だけが正本で、スマホのアラームには触らない。
 # 起床時刻の 30 分前から光目覚まし（wake_light）で照明を上げ、起床時刻にモーニングサウンドを流し、起きなければキッチンでアラームを鳴らし、sensor.activity が awake になったら止める（ohayo_alarm）。
+# 起きた時に天井を全開にするのは目覚ましと別で、adaptive_lighting.yaml の wake_up_lights。
 input_boolean:
-  # 今朝の目覚ましが有効か。起床（sensor.activity が awake）で ohayo_dismiss が off にし、12:00 に ohayo_rearm が on に戻す（毎日繰り返す）
+  # 目覚ましを使うか。本人の設定で、automation は書かない（起床で off にすると、状態が sleeping に戻っても off のまま残り翌朝鳴らない）。
+  # 今朝もう起きたかは sensor.activity で見る
   smart_ohayo:
     name: スマートおはよう
     icon: mdi:weather-sunset-up
@@ -71,7 +73,7 @@ automation:
     description: >-
       起床時刻の 30 分前から、電球を 1 分おきに 2700K/1% から 6500K/100% へ上げる。
       エアコンが止まっていれば、script.aircon_auto の判定（外気温・室温）で冷暖房を点け、点けた時はサーキュレーターも回す。
-      スマートおはようが on で在宅の時だけ動く。
+      スマートおはようが on で在宅、まだ起きていない（sensor.activity が awake でない）時だけ動き、ランプの途中で起きたら止める。
     mode: single
     triggers:
       # スマホのアラーム（sensor.xiaomi_next_alarm）は Companion App が落ちると更新されないので見ない
@@ -84,6 +86,12 @@ automation:
       - condition: state
         entity_id: binary_sensor.home_occupied
         state: "on"
+      # 先に起きた朝は回さない（照明は adaptive_lighting.yaml の wake_up_lights が全開にしている）
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: sensor.activity
+            state: awake
       # 朝に起床時刻を後ろへ変えると同じ朝にもう一度発火するので、12 時間に1回だけ
       - condition: template
         value_template: >-
@@ -125,6 +133,13 @@ automation:
       - repeat:
           count: "{{ steps + 1 }}"
           sequence:
+            # 途中で起きたら止める。wake_up_lights が全開にした後に暗い段で上書きしない
+            - if:
+                - condition: state
+                  entity_id: sensor.activity
+                  state: awake
+              then:
+                - stop: ランプの途中で起床
             - variables:
                 p: "{{ (repeat.index - 1) / steps }}"
             # SwitchBot Cloud の一時的なエラーで止めず、次の段で追いつかせる
@@ -161,7 +176,7 @@ automation:
       介入の間隔（input_number.ohayo_interval）たっても awake にならなければキッチンでアラーム音を鳴らし、間隔の 2 倍でスマホに1回電話し、
       3 倍で普通に、4 倍で強く呼びかけて天井を点滅させる（ohayo_strong_volume・script.ceiling_blink）。打ち切り（ohayo_limit）か不在で止める。
       モーニングサウンドは起きた後も止めない。
-      状態は書かない。awake で止まった後は ohayo_dismiss がスマートおはようを off にする。途中で手で off にすると ohayo_stop が止める。
+      状態は書かない。途中で手でスマートおはようを off にすると ohayo_stop が止める。
     mode: single
     max_exceeded: silent
     triggers:
@@ -341,7 +356,7 @@ automation:
         not_from: [unavailable, unknown]
         for:
           minutes: "{{ states('input_number.ohayo_interval') | int(15) }}"
-    # スマートおはようは起床で off になっているので見ない（source で朝の窓のイベントに限る）。
+    # スマートおはようは見ない（目覚ましを使わない朝も知らせる）。source で朝の窓のイベントに限る。
     # ui は時刻を問わず awake になるので、awake になった時刻で朝の窓に限る（夜中に手で操作した後の二度寝で鳴らさない）
     conditions:
       - condition: state
@@ -389,7 +404,7 @@ automation:
     alias: Ohayo Stop
     description: >-
       スマートおはようを手で off にしたら、動いている目覚まし（ohayo_alarm）を途中でも止める。
-      点滅とキッチンの音を止め、天井は最大で残す。起床で off にした時（ohayo_dismiss）は ohayo_alarm が自分で終わるので何もしない。
+      点滅とキッチンの音を止め、天井は最大で残す。
     mode: single
     triggers:
       - trigger: state
@@ -398,12 +413,6 @@ automation:
     conditions:
       - condition: template
         value_template: "{{ state_attr('automation.ohayo_alarm', 'current') | int(0) > 0 }}"
-      # 起床で off にした時に、ohayo_alarm の最後の挨拶を media_stop で切らない
-      - condition: not
-        conditions:
-          - condition: state
-            entity_id: sensor.activity
-            state: awake
     actions:
       # automation を off にすると実行中の run も止まる。次の朝のためにすぐ on に戻す（条件の smart_ohayo が off なので発火はしない）
       - action: automation.turn_off
@@ -426,39 +435,3 @@ automation:
         data:
           brightness_pct: 100
           color_temp_kelvin: 6500
-
-  # スマホのアラームの「停止」に当たる。起きたら今朝の目覚ましを off にし、トグルで今朝の分が済んだか見えるようにする
-  - id: ohayo_dismiss
-    alias: Ohayo Dismiss
-    description: >-
-      sensor.activity が awake になったら（玄関のボタン・施錠・おはようスイッチ・HA の手の操作・手で設定）スマートおはようを off にする。
-      正午の保険で awake になった時は、すぐ ohayo_rearm が on に戻すので触らない。前の晩の就寝の延長で awake に戻った時も触らない。
-    mode: single
-    triggers:
-      - trigger: state
-        entity_id: sensor.activity
-        to: awake
-        not_from: [unavailable, unknown]
-    conditions:
-      - condition: state
-        entity_id: input_boolean.smart_ohayo
-        state: "on"
-      - condition: template
-        value_template: "{{ state_attr('sensor.activity', 'source') not in ['noon', 'oyasumi_snooze'] }}"
-    actions:
-      - action: input_boolean.turn_off
-        target:
-          entity_id: input_boolean.smart_ohayo
-
-  # 毎日繰り返す。12:00 は起床時刻より後で、次の起床時刻より前
-  - id: ohayo_rearm
-    alias: Ohayo Rearm
-    description: 毎日 12:00 にスマートおはようを on に戻す（起床で off になった今朝の分を、明朝のために戻す）。
-    mode: single
-    triggers:
-      - trigger: time
-        at: "12:00:00"
-    actions:
-      - action: input_boolean.turn_on
-        target:
-          entity_id: input_boolean.smart_ohayo
