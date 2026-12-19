@@ -212,6 +212,9 @@ views:
       icon: mdi:air-conditioner
     - type: thermostat
       entity: climate.aircon
+      features:
+      - type: climate-hvac-modes
+        hvac_modes: [off, heat, cool, dry]
       grid_options:
         columns: full
     - type: tile
