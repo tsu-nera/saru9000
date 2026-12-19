@@ -214,7 +214,7 @@ views:
       entity: climate.aircon
       features:
       - type: climate-hvac-modes
-        hvac_modes: [off, heat, cool, dry]
+        hvac_modes: ["off", heat, cool, dry]  # 裸の off は YAML 1.1 で false になる
       grid_options:
         columns: full
     - type: tile
