@@ -52,7 +52,8 @@ def on_host() -> bool:
 
 def ssh(command: str, stdin: str | None = None) -> str:
     args = ["bash", "-c", command] if on_host() else ["ssh", CONFIG["ssh_host"], command]
-    r = subprocess.run(args, input=stdin, capture_output=True, text=True)
+    # ssh と同じく home から相対パスを解く（deploy.py の repo/saru9000 など）
+    r = subprocess.run(args, input=stdin, capture_output=True, text=True, cwd=Path.home())
     if r.returncode != 0:
         raise SystemExit(f"ssh {CONFIG['ssh_host']} {command!r} failed: {r.stderr.strip()}")
     return r.stdout.strip()
@@ -61,7 +62,7 @@ def ssh(command: str, stdin: str | None = None) -> str:
 def ssh_bytes(command: str, stdin: str | None = None) -> bytes:
     """ssh() の stdout を bytes のまま返す版（JPEG など）。"""
     args = ["bash", "-c", command] if on_host() else ["ssh", CONFIG["ssh_host"], command]
-    r = subprocess.run(args, input=None if stdin is None else stdin.encode(), capture_output=True)
+    r = subprocess.run(args, input=None if stdin is None else stdin.encode(), capture_output=True, cwd=Path.home())
     if r.returncode != 0:
         raise SystemExit(f"ssh {CONFIG['ssh_host']} {command!r} failed: {r.stderr.decode(errors='replace').strip()}")
     return r.stdout
