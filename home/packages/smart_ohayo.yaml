@@ -121,15 +121,12 @@ automation:
             continue_on_error: true
             target:
               entity_id: switch.circulator
-      # sleep mode を変えると manual_control がリセットされるので、先に切ってから manual にする
+      # ランプは自分で明るさを決めるので時間帯調整を止める。sleep mode は起床まで残さない
       - action: switch.turn_off
         target:
-          entity_id: switch.adaptive_lighting_ceiling_sleep_mode
-      - action: adaptive_lighting.set_manual_control
-        data:
-          entity_id: switch.adaptive_lighting_ceiling
-          lights: "{{ lights }}"
-          manual_control: true
+          entity_id:
+            - switch.adaptive_lighting_ceiling
+            - switch.adaptive_lighting_ceiling_sleep_mode
       - repeat:
           count: "{{ steps + 1 }}"
           sequence:

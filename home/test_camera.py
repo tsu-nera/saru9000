@@ -40,20 +40,27 @@ def test_sheet_filter_escapes_label():
 
 
 class FakeHA:
-    """call / state の代わり。apply が stuck 回目に呼ばれるまで点灯中の照明は 255 のまま。"""
+    """call / state の代わり。時間帯調整を on に戻すと、apply_restores_on 回目の適用（on と apply）で点灯中の照明が 3 に戻る。"""
 
-    def __init__(self, states, apply_restores_on=1):
+    def __init__(self, states, al="on", apply_restores_on=1):
         self.states = dict(states)  # entity_id -> (state, brightness)
+        self.states[AL] = (al, None)
         self.calls = []
         self.apply_count = 0
         self.apply_restores_on = apply_restores_on
 
     def call(self, service, entity_ids, data):
         self.calls.append((service, entity_ids, data))
-        if service == "adaptive_lighting.apply":
+        if service == "light.turn_on":
+            for e in entity_ids:
+                if "brightness_pct" in data:
+                    self.states[e] = ("on", round(255 * data["brightness_pct"] / 100))
+                elif "brightness" in data:
+                    self.states[e] = ("on", data["brightness"])
+        if service in ("switch.turn_on", "adaptive_lighting.apply"):
             self.apply_count += 1
             if self.apply_count >= self.apply_restores_on:
-                self.states = {k: ("on", 3) if v[0] == "on" else v for k, v in self.states.items()}
+                self.states = {k: ("on", 3) if v[0] == "on" and k != AL else v for k, v in self.states.items()}
         return []
 
     def state(self, entity_id):
@@ -63,8 +70,8 @@ class FakeHA:
 
 @pytest.fixture
 def ha(monkeypatch):
-    def install(states, apply_restores_on=1):
-        fake = FakeHA(states, apply_restores_on)
+    def install(states, **kw):
+        fake = FakeHA(states, **kw)
         monkeypatch.setattr(camera, "call", fake.call)
         monkeypatch.setattr(camera, "state", fake.state)
         monkeypatch.setattr(camera.time, "sleep", lambda s: None)
@@ -76,19 +83,13 @@ def names(fake):
     return [c[0] for c in fake.calls]
 
 
-def test_lights_up_normal(ha):
-    # 点灯中の照明は撮影中 255 に上がる想定（apply 後に 3 へ戻る）
-    fake = ha({e: ("on", 255) for e in LIGHTS})
+def test_lights_up_adaptive_on_returns_to_adaptive(ha):
+    fake = ha({e: ("on", 3) for e in LIGHTS})
     with camera.lights_up():
         pass
-    assert fake.calls[0] == ("adaptive_lighting.set_manual_control", [],
-                             {"entity_id": AL, "lights": LIGHTS, "manual_control": True})
+    assert fake.calls[0] == ("switch.turn_off", [AL], {})
     assert fake.calls[1] == ("light.turn_on", LIGHTS, {"brightness_pct": 100})
-    assert fake.calls[2][2]["manual_control"] is False
-    assert fake.calls[3] == ("adaptive_lighting.apply", [],
-                             {"entity_id": AL, "lights": LIGHTS, "turn_on_lights": False})
-    assert names(fake) == ["adaptive_lighting.set_manual_control", "light.turn_on",
-                           "adaptive_lighting.set_manual_control", "adaptive_lighting.apply"]
+    assert names(fake) == ["switch.turn_off", "light.turn_on", "switch.turn_on"]
 
 
 def test_lights_up_restores_on_exception(ha):
@@ -96,19 +97,30 @@ def test_lights_up_restores_on_exception(ha):
     with pytest.raises(RuntimeError):
         with camera.lights_up():
             raise RuntimeError("boom")
-    assert names(fake)[-2:] == ["adaptive_lighting.set_manual_control", "adaptive_lighting.apply"]
-    assert fake.calls[-2][2]["manual_control"] is False
+    assert names(fake)[-1] == "switch.turn_on"
 
 
-def test_lights_up_retries_apply_when_still_255(ha):
-    fake = ha({e: ("on", 255) for e in LIGHTS}, apply_restores_on=2)
+def test_lights_up_applies_when_still_255(ha):
+    fake = ha({e: ("on", 3) for e in LIGHTS}, apply_restores_on=2)
     with camera.lights_up():
         pass
-    assert names(fake).count("adaptive_lighting.apply") == 2
+    assert fake.calls[-1] == ("adaptive_lighting.apply", [],
+                              {"entity_id": AL, "lights": LIGHTS, "turn_on_lights": False})
+
+
+def test_lights_up_adaptive_off_restores_brightness_and_stays_off(ha):
+    # 本人が明るさを変えて時間帯調整が off の時は、off のまま元の明るさに戻す
+    fake = ha({LIGHTS[0]: ("on", 200), LIGHTS[1]: ("on", 120), LIGHTS[2]: ("off", None)}, al="off")
+    with camera.lights_up():
+        pass
+    assert "switch.turn_on" not in names(fake)
+    assert ("light.turn_on", [LIGHTS[0]], {"brightness": 200}) in fake.calls
+    assert ("light.turn_on", [LIGHTS[1]], {"brightness": 120}) in fake.calls
+    assert fake.calls[-1] == ("light.turn_off", [LIGHTS[2]], {})
 
 
 def test_lights_up_turns_off_lights_that_were_off(ha):
-    fake = ha({LIGHTS[0]: ("off", None), LIGHTS[1]: ("on", 255), LIGHTS[2]: ("off", None)})
+    fake = ha({LIGHTS[0]: ("off", None), LIGHTS[1]: ("on", 3), LIGHTS[2]: ("off", None)})
     with camera.lights_up():
         pass
     assert fake.calls[-1] == ("light.turn_off", [LIGHTS[0], LIGHTS[2]], {})

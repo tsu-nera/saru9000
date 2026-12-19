@@ -1,4 +1,6 @@
-# 手動や Google Home で明るさ・色を変えた電球は、次に消すまで manual_control 属性に入り追従しない
+# 時間帯に合わせるか（自動）・止めるか（手動）は switch.adaptive_lighting_ceiling の on/off だけで表す。
+# 電球ごとの manual_control は見えないので使わない: Adaptive Lighting が付けたら即 switch を off にする（pause_on_manual_control）。
+# 自分で明るさ・色を決める automation・script も、light.turn_on の前に switch を off にする
 adaptive_lighting:
   # name は switch の unique_id の元。変えると別の entity として作り直され on/off が引き継がれないので denkyu のまま。
   # entity ID は registry で switch.adaptive_lighting_ceiling* に付け替えてある。
@@ -19,16 +21,55 @@ adaptive_lighting:
     # 日の入りの直後に下限まで下げる。0 は使わない
     brightness_mode_time_dark: 60
     # true 必須。SwitchBot Cloud は点灯の state を数秒後のポーリングで別 context として上げるので、false だと
-    # 点けた直後に「HA の外で点けられた」と見て manual_control にし追従を止める。代わりに interval ごとに Cloud API を叩く
+    # 点けた直後に「HA の外で点けられた」と見て manual_control にし、時間帯調整が止まる。代わりに interval ごとに Cloud API を叩く
     detect_non_ha_changes: true
     skip_redundant_commands: true
 
 automation:
+  # Google Home（SwitchBot 直結で HA を通らない）や HA の画面で明るさ・色を変えると、Adaptive Lighting が manual_control を付ける。
+  # 点けた直後に SwitchBot Cloud が古い色を返して付くこともあり、本人の操作と見分けられない。どちらも止めて、画面の switch に出す
+  - id: pause_on_manual_control
+    alias: Adaptive Lighting Pause On Manual Control
+    description: >-
+      Adaptive Lighting が天井の電球を手動扱いにしたら、時間帯調整（switch.adaptive_lighting_ceiling）を off にする。
+      変えた明るさ・色はそのまま残り、天井が全部消えるまで時間帯の値に戻さない。
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: event
+        event_type: adaptive_lighting.manual_control
+        event_data:
+          switch: switch.adaptive_lighting_ceiling
+    actions:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
+
+  - id: resume_on_lights_off
+    alias: Adaptive Lighting Resume On Lights Off
+    description: >-
+      天井の電球が全部消えたら時間帯調整を on に戻す。次に点けた時は時間帯の値で点く。
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: light.ceiling
+        to: "off"
+        not_from: [unavailable, unknown]
+    # ダンスの消灯（dance_lights_blackout）の state は Cloud の遅れで色回しの最中に届くことがある
+    conditions:
+      - condition: state
+        entity_id: script.dance_lights
+        state: "off"
+    actions:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
+
   # 本人の状態（sensor.activity）に天井の照明を合わせる。sleep mode を入れるのは smart_oyasumi の oyasumi_stages（就寝 30 分前）
   - id: wake_up_lights
     alias: Wake Up Lights
     description: >-
-      起床（sensor.activity が awake）で sleep mode を切る。朝の窓に在宅で起きた時は、天井を 100%・6500K で点けて Adaptive Lighting の追従から外す（消すと追従に戻る）。
+      起床（sensor.activity が awake）で sleep mode を切る。朝の窓に在宅で起きた時は、時間帯調整を off にして天井を 100%・6500K で点ける（消すと on に戻る）。
       スマートおはようの on/off は見ない。就寝の延長で awake に戻った時は触らない。
     mode: single
     triggers:
@@ -40,32 +81,24 @@ automation:
       - condition: template
         value_template: "{{ state_attr('sensor.activity', 'source') != 'oyasumi_snooze' }}"
     actions:
-      # sleep mode を変えると manual_control がリセットされるので、先に切ってから manual にする（wake_light と同じ順）
       - action: switch.turn_off
         target:
           entity_id: switch.adaptive_lighting_ceiling_sleep_mode
-      # 冬の早朝は sleep mode を切っても日の出前の min_brightness（1%）になるので、追従から外して全開にする。
+      # 冬の早朝は sleep mode を切っても日の出前の min_brightness（1%）になるので、時間帯調整を止めて全開にする。
       # 施錠（もう家にいない）・正午の保険では点けない。朝の窓は activity.yaml の in_morning と同じ
       - condition: template
         value_template: >-
           {{ state_attr('sensor.activity', 'source') not in ['door_locked', 'noon']
              and is_state('binary_sensor.home_occupied', 'on')
              and today_at(states('input_datetime.ohayo_time')) - timedelta(minutes=60) <= now() < today_at('12:00') }}
-      - variables:
-          lights:
-            - light.ceiling_left
-            - light.ceiling_center
-            - light.ceiling_right
-      - action: adaptive_lighting.set_manual_control
-        data:
+      - action: switch.turn_off
+        target:
           entity_id: switch.adaptive_lighting_ceiling
-          lights: "{{ lights }}"
-          manual_control: true
       # SwitchBot Cloud の一時的なエラーで止めない
       - action: light.turn_on
         continue_on_error: true
         target:
-          entity_id: "{{ lights }}"
+          entity_id: light.ceiling
         data:
           brightness_pct: 100
           color_temp_kelvin: 6500

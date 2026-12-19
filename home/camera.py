@@ -72,7 +72,7 @@ sys.exit(r.returncode)
 """
 
 SETTLE_AFTER_LIGHTS = 2  # 照明を上げてからカメラの露出が落ち着くまで
-SETTLE_AFTER_RESTORE = 4  # apply の後、状態が戻るのを待つ秒数
+SETTLE_AFTER_RESTORE = 4  # 時間帯調整を on に戻した後、状態が戻るのを待つ秒数
 
 
 def snap_tapo() -> bytes:
@@ -90,24 +90,32 @@ def _brightness(entity_id: str) -> int | None:
 
 @contextlib.contextmanager
 def lights_up():
-    """天井の照明を撮影の間だけ 100% にし、抜けたら Adaptive Lighting に戻す。消えていた照明は消す。"""
+    """天井の照明を撮影の間だけ 100% にし、抜けたら元に戻す。消えていた照明は消す。
+
+    時間帯調整（Adaptive Lighting）が on だったら on に戻して時間帯の値にし、off だったら元の明るさに戻す。
+    """
     lights = CONFIG["ceiling_lights"]
     al = CONFIG["adaptive_lighting_switch"]
     was_off = [e for e in lights if state(e)["state"] == "off"]
     was_on = [e for e in lights if e not in was_off]
+    al_was_on = state(al)["state"] == "on"
+    saved = {e: _brightness(e) for e in was_on}
     try:
-        call("adaptive_lighting.set_manual_control", [], {"entity_id": al, "lights": lights, "manual_control": True})
+        call("switch.turn_off", [al], {})
         call("light.turn_on", lights, {"brightness_pct": 100})
         time.sleep(SETTLE_AFTER_LIGHTS)
         yield
     finally:
-        call("adaptive_lighting.set_manual_control", [], {"entity_id": al, "lights": lights, "manual_control": False})
-        apply = {"entity_id": al, "lights": lights, "turn_on_lights": False}
-        call("adaptive_lighting.apply", [], apply)
-        time.sleep(SETTLE_AFTER_RESTORE)
-        # apply は1回目で戻らないことがある
-        if any(_brightness(e) == 255 for e in was_on):
-            call("adaptive_lighting.apply", [], apply)
+        if al_was_on:
+            call("switch.turn_on", [al], {})
+            time.sleep(SETTLE_AFTER_RESTORE)
+            # on にした時の適用で戻らないことがある
+            if any(_brightness(e) == 255 for e in was_on):
+                call("adaptive_lighting.apply", [], {"entity_id": al, "lights": was_on, "turn_on_lights": False})
+        else:
+            for e, b in saved.items():
+                if b is not None:
+                    call("light.turn_on", [e], {"brightness": b})
         if was_off:
             call("light.turn_off", was_off, {})
 
@@ -197,7 +205,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     tapo = sub.add_parser("tapo", help="Tapo C220（PTZ）の操作")
     tsub = tapo.add_subparsers(dest="tapo_command", required=True)
-    lights_help = "撮影の間だけ天井の照明を 100%% にする（終わったら Adaptive Lighting に戻す）"
+    lights_help = "撮影の間だけ天井の照明を 100%% にする（終わったら元に戻す）"
     s = tsub.add_parser("snap", help="静止画を1枚（RTSP stream1、最大解像度）")
     s.add_argument("-o", "--output", help="保存先（省略時は一時ディレクトリの snap.jpg）")
     s.add_argument("--lights", action="store_true", help=lights_help)

@@ -16,7 +16,7 @@ script:
     alias: 天井の明るさ
     description: >-
       天井の電球 3 つを指定の明るさで点ける。色は変えない。
-      明るさを渡すので、消すまで Adaptive Lighting の追従から外れる。
+      時間帯調整（Adaptive Lighting）を off にする（天井を消すと戻る）。
     mode: restart
     fields:
       pct:
@@ -29,6 +29,9 @@ script:
             max: 100
             unit_of_measurement: "%"
     sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
       - action: light.turn_on
         target:
           entity_id: light.ceiling
@@ -95,7 +98,7 @@ script:
         # boolean: {} だと script の読み込みで「Only one type can be specified」になり script ごと無効になる。
         selector:
           boolean:
-    # 明るさ・色を渡さないのは、渡すと Adaptive Lighting が手動扱いにして追従を止めるため。
+    # 明るさ・色を渡さないのは、渡すと Adaptive Lighting が時間帯調整を止める（adaptive_lighting.yaml の pause_on_manual_control）ため。
     variables:
       entities: >-
         {% if target == 'indirect' %}{{ ['light.indirect_light'] }}

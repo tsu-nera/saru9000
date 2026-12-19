@@ -135,10 +135,13 @@ automation:
               - action: script.speak
                 data:
                   message: 就寝まであと30分です
-              # 照明が 2700K・1% になる。起床（awake）で adaptive_lighting.yaml の wake_up_lights が切る（wake_light もランプの前に切る）
+              # 照明が 2700K・1% になる。起床（awake）で adaptive_lighting.yaml の wake_up_lights が切る（wake_light もランプの前に切る）。
+              # 明るさを変えて時間帯調整が off になっていても暗くするので、時間帯調整も on にする
               - action: switch.turn_on
                 target:
-                  entity_id: switch.adaptive_lighting_ceiling_sleep_mode
+                  entity_id:
+                    - switch.adaptive_lighting_ceiling
+                    - switch.adaptive_lighting_ceiling_sleep_mode
           - conditions:
               - condition: trigger
                 id: lights_notice

@@ -41,7 +41,7 @@ automation:
     alias: Voice Ceiling Light On
     description: >-
       「天井灯つけて」と言われたら天井の電球 3 つを点け、「天井灯つけます」と返す。
-      明るさ・色は渡さない（渡すと Adaptive Lighting が手動扱いにして追従を止める）。
+      明るさ・色は渡さない（天井灯は Adaptive Lighting が時間帯の値で点ける）。
     mode: single
     triggers:
       - trigger: conversation
@@ -107,7 +107,7 @@ automation:
     alias: Voice Ceiling Light Brightness
     description: >-
       「天井灯を50%にして」と言われたら天井の電球 3 つをその明るさにし、「天井灯を50%にします」と返す。
-      Adaptive Lighting は電球を手動扱いにして追従を止める（「自動に戻して」で戻す）。
+      時間帯調整（Adaptive Lighting）を off にする（「自動に戻して」か、天井を消すと戻る）。
     mode: single
     # ReazonSpeech は数を漢数字で、「パーセント」を「％」で書くため、可変部分にせず
     # 10% 刻みの候補を並べ、trigger の id を明るさの値にする。
@@ -155,6 +155,9 @@ automation:
           - "(天井灯|添乗灯|天井棟|天井糖|天井等)[の明るさ][を](100|百)(%|％|パーセント)[に]して"
     actions:
       - set_conversation_response: "天井灯を{{ trigger.id }}%にします"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
       - action: light.turn_on
         target:
           entity_id:
@@ -175,6 +178,9 @@ automation:
           - "(天井灯|添乗灯|天井棟|天井糖|天井等)[を](暖色にして|電球色にして|電球食にして|オレンジにして)"
     actions:
       - set_conversation_response: "天井灯を電球色にします"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
       - action: light.turn_on
         target:
           entity_id:
@@ -195,6 +201,9 @@ automation:
           - "(天井灯|添乗灯|天井棟|天井糖|天井等)[を](白にして|白色にして|昼白色にして|昼食にして)"
     actions:
       - set_conversation_response: "天井灯を昼白色にします"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
       - action: light.turn_on
         target:
           entity_id:
@@ -215,6 +224,9 @@ automation:
           - "(天井灯|添乗灯|天井棟|天井糖|天井等)[を](昼光色にして|重光色にして|青白くして)"
     actions:
       - set_conversation_response: "天井灯を昼光色にします"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.adaptive_lighting_ceiling
       - action: light.turn_on
         target:
           entity_id:
@@ -227,7 +239,7 @@ automation:
   - id: voice_ceiling_light_auto
     alias: Voice Ceiling Light Auto
     description: >-
-      「天井灯を自動に戻して」と言われたら天井の電球 3 つの手動扱いを解き、Adaptive Lighting の追従に戻す。
+      「天井灯を自動に戻して」と言われたら時間帯調整（Adaptive Lighting）を on にし、天井の電球を時間帯の値に戻す。
     mode: single
     triggers:
       - trigger: conversation
@@ -235,14 +247,9 @@ automation:
           - "(天井灯|添乗灯|天井棟|天井糖|天井等)[を]自動に戻して"
     actions:
       - set_conversation_response: "天井灯を自動に戻します"
-      - action: adaptive_lighting.set_manual_control
-        data:
+      - action: switch.turn_on
+        target:
           entity_id: switch.adaptive_lighting_ceiling
-          lights:
-            - light.ceiling_left
-            - light.ceiling_center
-            - light.ceiling_right
-          manual_control: false
 
   - id: voice_aircon_on
     alias: Voice Aircon On
